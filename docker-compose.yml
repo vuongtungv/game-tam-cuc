@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tam_cuc}
+      POSTGRES_USER: ${POSTGRES_USER:-tam_cuc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tam_cuc_dev_pass}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - tam_cuc_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tam_cuc} -d ${POSTGRES_DB:-tam_cuc}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tam_cuc}:${POSTGRES_PASSWORD:-tam_cuc_dev_pass}@postgres:5432/${POSTGRES_DB:-tam_cuc}
+      AUTO_MIGRATE: "true"
+    ports:
+      - "${PORT:-3000}:3000"
+
+volumes:
+  tam_cuc_pgdata:

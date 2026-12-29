@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tam Cúc • Bài dân gian Việt Nam</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<h1><a href="/" id="homeLogo" class="brand-logo" aria-label="Về sảnh chính Tam Cúc"><i>卒</i>Tam Cúc</a></h1>
+<span id="roomPill" class="header-room-pill" hidden></span>
+<nav>
+<button id="leaveRoomBtn" title="Rời phòng online" data-icon="leave" hidden><span>Rời phòng</span></button>
+<button id="roomsMenuBtn" title="Danh sách bàn online" data-icon="rooms"><span>Danh sách bàn</span><em id="roomsCountBadge" class="nav-count" hidden>0</em></button>
+<button id="restart" title="Ván mới" data-icon="restart" disabled><span>Ván mới</span></button>
+<button id="leaderboardBtn" title="Bảng xếp hạng" data-icon="trophy"><span>Xếp hạng</span></button>
+<button id="rules" title="Luật chơi" data-icon="book"><span>Luật chơi</span></button>
+<button id="accountBtn" title="Đăng nhập / Đăng ký" data-icon="user"><span>Đăng nhập</span></button>
+<button id="sound" title="Tắt âm thanh" data-icon="sound"></button>
+</nav>
+</header>
+<main class="lobby">
+<div class="rim"><i></i><i></i><i></i><i></i></div>
+<div class="drum"></div>
+<section id="lobby" aria-label="Chọn bàn chơi"></section>
+<div id="seats"></div>
+<section id="status" aria-live="polite"></section>
+<div id="trick"></div>
+<div id="self"></div>
+<section id="hand" aria-label="Bài của bạn"></section>
+<div id="notice" role="status"></div>
+<footer id="actions"></footer>
+</main>
+<dialog id="modal"></dialog>
+<template id="guide">
+<h2>Luật chơi Tam Cúc</h2>
+<p>Chơi với 1–3 đối thủ máy. Bàn 2, 3, 4 người lần lượt chia 16, 9, 8 lá mỗi người. Bàn 3 loại hai Tướng, một Sĩ mỗi màu và một Tốt đen.</p>
+<h3>Thứ tự từ cao đến thấp</h3>
+<p>Tướng › Sĩ › Tượng › Xe › Pháo › Mã › Tốt. Cùng hạng thì đỏ thắng đen. Mỗi màu có 1 Tướng, 5 Tốt và 2 lá mỗi hạng khác.</p>
+<h3>Gọi và ra bài</h3>
+<p>Người có cái được chọn ngẫu nhiên. Chọn bài rồi bấm Ra bài để gọi số lá tương ứng. Những người khác phải đánh đủ số lá đã gọi. Bạn có 30 giây để chọn bài. Hết giờ, máy đánh bộ đang chọn nếu hợp lệ, nếu không sẽ dùng gợi ý và chui khi cần. Người gọi đặt bài úp đầu tiên. Bài của ai sẽ nằm ngay trước người đó. Khi mọi người đã đặt đủ bài, người gọi có thể bấm <b>Lật bài</b>. Sau 4 giây, bài tự lật lần lượt từ người gọi theo vòng. Bài chui luôn được giữ kín. Sau khi lật xong, bàn tự sang lượt tiếp sau 5 giây. Người giành cái có thể bấm Lượt tiếp để chuyển sớm. Bộ mạnh nhất ăn số cây đã gọi và giành cái. Nếu bằng nhau, người lật trước thắng.</p>
+<ul>
+<li>Đôi gồm hai lá cùng hạng, cùng màu.</li>
+<li>Bộ ba cùng màu Tướng – Sĩ – Tượng thắng Xe – Pháo – Mã.</li>
+<li>Trình làng là lượt đầu tiên. Tứ tử gọi 4 lá và giữ kín màu đến khi lật. Ngũ tử gọi 5 lá. Mỗi người phải ra đúng số lá đó. Ai có đủ Tốt cùng màu có thể ngửa để so bộ, nếu không phải chui. Tốt đỏ thắng Tốt đen. Chỉ người thắng được ăn số cây đã gọi và giành cái. Nếu cùng có Tứ tử và Ngũ tử, ưu tiên Ngũ tử.</li>
+</ul>
+<p><b>Lượt đầu chỉ được ngửa đến Xe đỏ.</b> Chọn Chui để úp bài chịu thua, kể cả khi không có bộ hợp lệ hoặc muốn giấu lá mạnh. Nếu tất cả cùng chui, không ai ăn cây.</p>
+<h3>Kết và tính điểm</h3>
+<p>Người gọi thắng lượt cuối bằng đôi từ Xe đỏ trở xuống, bộ ba Xe – Pháo – Mã, Tứ tử hoặc Ngũ tử sẽ tự động được tính kết.</p>
+<table><thead><tr><th>Số người</th><th>2</th><th>3</th><th>4</th></tr></thead><tbody>
+<tr><td>Kết đôi</td><td>12</td><td>6</td><td>4</td></tr>
+<tr><td>Kết ba</td><td>18</td><td>9</td><td>6</td></tr>
+<tr><td>Đôi Tốt đen, Tứ tử, Ngũ tử</td><td>24</td><td>12</td><td>8</td></tr>
+<tr><td>Tốt đỏ đè Tốt đen</td><td>48</td><td>24</td><td>16</td></tr></tbody></table>
+<p>Người thua trả điểm kết trừ số cây đã ăn. Khi Tốt đỏ đè Tốt đen cùng bộ 2, 4 hoặc 5 lá ở lượt cuối, người gọi Tốt đen đền cho người đè.</p>
+<p>Không có kết, so số cây ăn được với mốc hòa 8, 3, 2 cây tương ứng bàn 2, 3, 4 người. Nhiều hơn là thắng, ít hơn là thua.</p>
+</template>
+<script src="shared/constants.js"></script><script src="engine.js"></script><script src="sound.js"></script><script src="account.js"></script><script src="online.js"></script><script src="app.js"></script>
+</body></html>
