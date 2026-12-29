@@ -484,6 +484,9 @@ function renderRoomCardHtml(r) {
       const badge=s.isBot?'<em class="rc-tag bot">Máy</em>':(!s.connected?'<em class="rc-tag off">Mất mạng</em>':'');
       return `<div class="rc-seat filled">${account.renderPortrait(s.avatarIndex ?? 0, s.avatarUrl, true)}<span>${escapeHtml(s.name)}</span>${badge}</div>`;
     }
+    if(meta.canJoin && !meta.inThisRoom) {
+      return `<button type="button" class="rc-seat empty clickable" data-seat-join="${escapeHtml(r.id)}" title="Bấm để vào bàn ${escapeHtml(r.id)}"><i class="rc-empty-dot">+</i><span>Ghế trống</span></button>`;
+    }
     return '<div class="rc-seat empty"><i class="rc-empty-dot">+</i><span>Ghế trống</span></div>';
   }).join('');
   const myTag=meta.inThisRoom?'<span class="room-pill mine">Bàn của bạn</span>':'';
@@ -596,13 +599,25 @@ function renderRoomsPageGrid() {
   }
 
   gridWrap.innerHTML='<div class="rooms-grid">'+filtered.map(renderRoomCardHtml).join('')+'</div>';
+  const joinFromRoomsPage=roomId=>{
+    const err=$('#roomsPageError');
+    if(err) err.textContent='';
+    const inp=$('#rpGuestName');
+    const guestName=inp?online.setGuestName(inp.value):(account.state.user?undefined:online.getGuestName()||undefined);
+    online.joinRoom(roomId, guestName);
+  };
   gridWrap.querySelectorAll('[data-join-room]').forEach(btn=>{
+    btn.onclick=()=>joinFromRoomsPage(btn.dataset.joinRoom);
+  });
+  gridWrap.querySelectorAll('[data-seat-join]').forEach(btn=>{
     btn.onclick=()=>{
-      const err=$('#roomsPageError');
-      if(err) err.textContent='';
-      const inp=$('#rpGuestName');
-      const guestName=inp?online.setGuestName(inp.value):(account.state.user?undefined:online.getGuestName()||undefined);
-      online.joinRoom(btn.dataset.joinRoom, guestName);
+      const roomId=btn.dataset.seatJoin;
+      const room=allRooms.find(r=>r.id===roomId);
+      if(!room)return;
+      const hostName=room.players?.find(p=>p && p.id===room.hostId)?.name || 'Ẩn danh';
+      popup(`<h2>Vào bàn ${escapeHtml(room.id)}?</h2><p>Bạn có muốn vào bàn <strong>Phòng ${escapeHtml(room.id)}</strong> (Chủ phòng: ${escapeHtml(hostName)} · ${room.occupied}/${room.size} người) không?</p><div class="buttons"><button type="button" id="cancelSeatJoin">Quay lại</button><button type="button" id="confirmSeatJoin" class="primary">Vào bàn${icon('next')}</button></div>`);
+      $('#cancelSeatJoin').onclick=()=>modal.close();
+      $('#confirmSeatJoin').onclick=()=>{modal.close(); joinFromRoomsPage(roomId)};
     };
   });
 }

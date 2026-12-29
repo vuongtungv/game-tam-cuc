@@ -592,7 +592,10 @@ main.rooms-view #lobby{align-items:flex-start;padding:24px clamp(14px,2.5vw,32px
 
 .rc-seats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .rc-seat{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:9px;background:#062520b8;border:1px solid #d1b2652e;min-width:0}
-.rc-seat.empty{border-style:dashed;opacity:.68}
+.rc-seat.empty{border-style:dashed;opacity:.75}
+button.rc-seat.clickable{width:100%;min-width:0;min-height:0;height:auto;padding:6px 8px;justify-content:flex-start;text-align:left;font-size:12px;opacity:.9;transition:background .15s,border-color .15s,opacity .15s}
+button.rc-seat.clickable:enabled:hover{opacity:1;background:#124c3ecc;border-color:var(--gold);transform:none}
+button.rc-seat.clickable:enabled:hover .rc-empty-dot{border-color:var(--gold);color:var(--gold)}
 .rc-seat span{font-size:12px;font-weight:600;color:#eef4ec;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .rc-empty-dot{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1.5px dashed #d1b26566;font-style:normal;font-size:14px;color:#d1b26599;flex-shrink:0}
 .rc-tag{font-style:normal;font-size:10px;font-weight:700;padding:1px 5px;border-radius:999px;flex-shrink:0}
