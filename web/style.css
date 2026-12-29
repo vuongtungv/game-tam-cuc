@@ -558,27 +558,28 @@ main[data-players="3"] .captured.south{top:60%}
 #roomsMenuBtn.active{border-color:var(--gold);background:#1b5545;color:#ffe296}
 
 /* Màn hình toàn trang Danh sách bàn online */
-main.rooms-view #lobby{align-items:flex-start;padding:24px clamp(14px,3vw,34px)}
-.rooms-board{width:min(1120px,100%);padding:clamp(18px,2.8dvh,28px) clamp(16px,2.6vw,28px);border-radius:18px;background:linear-gradient(155deg,#0d4539eb,#052621f2);border:1px solid #d4b46b80;box-shadow:0 22px 55px #00140fa8,inset 0 1px #ffebb826;animation:reveal .2s ease-out}
+main.rooms-view #lobby{align-items:flex-start;padding:24px clamp(14px,2.5vw,32px)}
+.rooms-board{width:min(1320px,100%);padding:clamp(18px,2.8dvh,28px) clamp(16px,2.6vw,30px);border-radius:18px;background:linear-gradient(155deg,#0d4539eb,#052621f2);border:1px solid #d4b46b80;box-shadow:0 22px 55px #00140fa8,inset 0 1px #ffebb826;animation:reveal .2s ease-out}
 .rooms-header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid #d1b26538;margin-bottom:16px}
 .rooms-header-left{display:flex;align-items:center;gap:14px;text-align:left}
 .rooms-header-left h2{margin:0;font-size:clamp(20px,2.5vw,28px);color:#ffebc0}
 .rooms-conn{margin:4px 0 0;display:flex;align-items:center;gap:7px;font-size:13px;color:#c7dccd}
-.back-btn{min-width:0;min-height:38px;padding:0 14px;font-size:14px;background:#072d26cc}
+.back-btn{min-width:0;min-height:38px;padding:0 14px;font-size:14px;background:#072d26cc;white-space:nowrap}
 .rooms-header-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.join-code-row.compact input{width:132px;height:40px;font-size:14px}
-.join-code-row.compact button{min-height:40px;height:40px;padding:0 12px;font-size:13px}
-#rpCreateBtn{min-width:0;min-height:40px;height:40px;padding:0 16px;font-size:14px}
+.join-code-row.compact input{width:136px;height:40px;font-size:14px}
+.join-code-row.compact button{min-height:40px;height:40px;padding:0 12px;font-size:13px;white-space:nowrap}
+#rpCreateBtn{min-width:0;min-height:40px;height:40px;padding:0 16px;font-size:14px;white-space:nowrap}
 
-.rooms-controls{display:grid;grid-template-columns:minmax(260px,1.2fr) auto minmax(220px,1fr);gap:10px;align-items:center;margin-bottom:16px}
-.rooms-tabs{margin:0}
-.size-filter-pills{display:flex;gap:6px;flex-wrap:wrap}
-.size-filter-pills button{min-width:0;min-height:38px;padding:0 11px;font-size:13px;border-radius:8px;background:#062620}
+.rooms-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.rooms-tabs{margin:0;flex:0 0 auto;max-width:100%;overflow-x:auto}
+.rooms-tabs button{flex:0 0 auto;white-space:nowrap;padding:0 14px}
+.size-filter-pills{display:flex;gap:6px;flex-wrap:wrap;flex:0 0 auto}
+.size-filter-pills button{min-width:0;min-height:38px;padding:0 12px;font-size:13px;border-radius:8px;background:#062620;white-space:nowrap}
 .size-filter-pills button.active{background:#1b5b4a;border-color:var(--gold);color:#ffdf8d}
-.rooms-search-inline{display:flex;gap:8px;align-items:center}
+.rooms-search-inline{display:flex;gap:8px;align-items:center;flex:1 1 240px;min-width:220px}
 .rooms-search-inline input{flex:1;min-width:0;height:38px;padding:0 11px;border-radius:8px;border:1px solid #d1b26566;background:#062520;color:#fff3d2;font:500 13px var(--sans);outline:none}
 .rooms-search-inline input:focus{border-color:var(--gold)}
-.rooms-search-inline button{min-width:0;min-height:38px;padding:0 12px;font-size:13px}
+.rooms-search-inline button{min-width:0;min-height:38px;padding:0 12px;font-size:13px;white-space:nowrap}
 
 .rooms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 .room-card{display:flex;flex-direction:column;gap:12px;padding:15px 16px;border-radius:14px;background:linear-gradient(160deg,#0c3e33d9,#072b24eb);border:1px solid #d1b26552;box-shadow:0 8px 22px #00140f66;text-align:left;transition:border-color .16s,transform .16s}

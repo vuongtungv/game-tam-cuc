@@ -532,6 +532,21 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
     };
   }
 
+  // Auto-evict disconnected player from waiting room after grace period.
+  const rmGrace = new RoomManager({ waitingDisconnectMs: 60 });
+  const wRoom = rmGrace.createRoom({ size: 2, mode: 'pvp', host: { id: 'h1', name: 'Host' } });
+  rmGrace.joinRoom(wRoom.id, { id: 'g2', name: 'Guest' });
+  rmGrace.setPlayerConnected(wRoom.id, 'g2', false);
+  await new Promise(r => setTimeout(r, 120));
+  const afterEvict = rmGrace.getRoomSummary(rmGrace.getRoom(wRoom.id));
+  assert.equal(afterEvict.occupied, 1);
+  assert.equal(afterEvict.players[1], null);
+  // Host disconnects and doesn't return -> empty waiting room gets removed completely.
+  rmGrace.setPlayerConnected(wRoom.id, 'h1', false);
+  await new Promise(r => setTimeout(r, 120));
+  assert.equal(rmGrace.listPublicRooms().length, 0);
+  rmGrace.destroyAll();
+
   const mockData = createMockDataLayer();
   const { app: mockApp, roomManager: mockRm } = createApp({ data: mockData });
   const authServer = http.createServer(mockApp);

@@ -40,7 +40,7 @@ const gameClient = {
 };
 
 const tableSound=setupTableSound($('#sound'),icon);
-let g=null, currentMode='pve', lobbyTab='pve', lobbySize=null, onlineCreateSize=4;
+let g=null, currentMode='pve', lobbyTab='pve', lobbySize=null, onlineCreateSize=3;
 let onlineRoom=null, onlineState=null, onlinePrevKey='', onlinePrevPlaced=0;
 let roomsPageOpen=false, roomsPageFilter='all', roomsPageSize=0, roomsPageQuery='', goHomeAfterLeave=false;
 let selected=[], timer, turnTimer, dealTimer, dealing=false;
@@ -146,14 +146,36 @@ $('#roomsMenuBtn').onclick=()=>{
   if(roomsPageOpen) showLobby(lobbySize, 'pve');
   else showRoomsPage();
 };
+function setLeaveButton(visible, label='Thoát game') {
+  const btn=$('#leaveRoomBtn');
+  if(!btn)return;
+  btn.hidden=!visible;
+  btn.title=label;
+  btn.setAttribute('aria-label', label);
+  const span=btn.querySelector('span');
+  if(span) span.textContent=label;
+}
+
 $('#leaveRoomBtn').onclick=()=>{
-  if(!onlineRoom)return;
-  if(onlineRoom.status==='playing') {
-    popup('<h2>Rời phòng đang chơi?</h2><p>Nếu bạn rời giữa ván, máy sẽ thay bạn đánh nốt ván này.</p><div class="buttons"><button id="cancelLeave">Ở lại</button><button class="primary" id="confirmLeave">Rời phòng</button></div>');
-    $('#cancelLeave').onclick=()=>modal.close();
-    $('#confirmLeave').onclick=()=>{modal.close(); online.leaveRoom()};
-  } else {
-    online.leaveRoom();
+  if(onlineRoom) {
+    if(onlineRoom.status==='playing') {
+      popup('<h2>Thoát ván đang chơi?</h2><p>Nếu bạn thoát giữa ván, máy sẽ thay bạn đánh nốt ván này và bạn sẽ quay về Danh sách bàn.</p><div class="buttons"><button id="cancelLeave">Ở lại</button><button class="primary" id="confirmLeave">Thoát game</button></div>');
+      $('#cancelLeave').onclick=()=>modal.close();
+      $('#confirmLeave').onclick=()=>{modal.close(); goHomeAfterLeave=false; online.leaveRoom()};
+    } else {
+      goHomeAfterLeave=false;
+      online.leaveRoom();
+    }
+    return;
+  }
+  if(g) {
+    if(g.phase!=='end') {
+      popup('<h2>Thoát game?</h2><p>Ván đấu hiện tại sẽ kết thúc và bạn sẽ quay về màn Danh sách bàn.</p><div class="buttons"><button id="cancelLeave">Ở lại</button><button class="primary" id="confirmLeave">Thoát game</button></div>');
+      $('#cancelLeave').onclick=()=>modal.close();
+      $('#confirmLeave').onclick=()=>{modal.close(); showRoomsPage()};
+    } else {
+      showRoomsPage();
+    }
   }
 };
 function confirmNew(n) {
@@ -259,7 +281,7 @@ function showLobby(preset=null, tab=lobbyTab, pushUrl=true) {
   delete $('main').dataset.players;
   $('main').className='lobby';
   $('#restart').disabled=true;
-  $('#leaveRoomBtn').hidden=true;
+  setLeaveButton(false);
   $('#roomPill').hidden=true;
   $('#roomsMenuBtn').hidden=false;
   $('#roomsMenuBtn').classList.remove('active');
@@ -604,7 +626,7 @@ function showRoomsPage(pushUrl=true) {
   delete $('main').dataset.players;
   $('main').className='lobby rooms-view';
   $('#restart').disabled=true;
-  $('#leaveRoomBtn').hidden=true;
+  setLeaveButton(false);
   $('#roomPill').hidden=true;
   $('#roomsMenuBtn').hidden=false;
   $('#roomsMenuBtn').classList.add('active');
@@ -720,7 +742,7 @@ function renderWaitingRoom(room) {
   delete $('main').dataset.players;
   $('main').className='lobby';
   $('#restart').disabled=true;
-  $('#leaveRoomBtn').hidden=false;
+  setLeaveButton(true, 'Rời phòng');
   $('#roomPill').hidden=false;
   $('#roomPill').textContent='Phòng '+room.id;
   $('#roomsMenuBtn').hidden=true;
@@ -904,7 +926,7 @@ function start(n) {
   roomsPageOpen=false;
   $('main').dataset.players=String(n);
   $('#restart').disabled=currentMode!=='pve';
-  $('#leaveRoomBtn').hidden=true;
+  setLeaveButton(true, 'Thoát game');
   $('#roomPill').hidden=true;
   $('#roomsMenuBtn').hidden=true;
   $('#roomsMenuBtn').classList.remove('active');
@@ -1408,7 +1430,7 @@ function renderOnlineTable(room, state, event) {
   $('main').dataset.players=String(state.n);
   $('main').className=state.phase;
   $('#restart').disabled=true;
-  $('#leaveRoomBtn').hidden=false;
+  setLeaveButton(true, 'Thoát game');
   $('#roomPill').hidden=false;
   $('#roomPill').textContent='Phòng '+room.id;
   $('#roomsMenuBtn').hidden=true;
@@ -1551,4 +1573,5 @@ function renderOnlineTable(room, state, event) {
 
 if(location.pathname==='/rooms') showRoomsPage(false);
 else showLobby(null, 'pve', false);
-account.init().finally(()=>online.connect());
+account.init();
+online.connect();

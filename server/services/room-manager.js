@@ -6,6 +6,8 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DECLARE_MS = 20_000;
 const AUTO_FLIP_MS = TIMERS.AUTO_FLIP_MS + 600;
 const LAST_RESULT_MS = 2_800;
+const WAITING_DISCONNECT_MS = 10_000;
+const PLAYING_DISCONNECT_MS = 60_000;
 
 function generateRoomCode() {
   let code = '';
@@ -36,6 +38,7 @@ function pickAvatarIndex(seats, preferred) {
 class RoomManager {
   constructor(options = {}) {
     this.rooms = new Map();
+    this.disconnectTimers = new Map();
     this.onRoomChange = typeof options.onRoomChange === 'function' ? options.onRoomChange : null;
     this.onLobbyChange = typeof options.onLobbyChange === 'function' ? options.onLobbyChange : null;
     this.onMatchFinished = typeof options.onMatchFinished === 'function' ? options.onMatchFinished : null;
@@ -45,7 +48,28 @@ class RoomManager {
       flipMs: options.flipMs ?? AUTO_FLIP_MS,
       nextMs: options.nextMs ?? TIMERS.NEXT_ROUND_MS,
       lastResultMs: options.lastResultMs ?? LAST_RESULT_MS,
+      waitingDisconnectMs: options.waitingDisconnectMs ?? WAITING_DISCONNECT_MS,
+      playingDisconnectMs: options.playingDisconnectMs ?? PLAYING_DISCONNECT_MS,
     };
+  }
+
+  clearDisconnectTimer(roomId, playerId) {
+    const key = `${roomId}:${playerId}`;
+    const timer = this.disconnectTimers.get(key);
+    if (timer) {
+      clearTimeout(timer);
+      this.disconnectTimers.delete(key);
+    }
+  }
+
+  clearRoomDisconnectTimers(roomId) {
+    const prefix = `${roomId}:`;
+    for (const [key, timer] of this.disconnectTimers) {
+      if (key.startsWith(prefix)) {
+        clearTimeout(timer);
+        this.disconnectTimers.delete(key);
+      }
+    }
   }
 
   emitRoom(room, event = 'update') {
@@ -258,6 +282,7 @@ class RoomManager {
 
     const existingSeat = room.seats.findIndex(s => s && !s.isBot && s.id === pid);
     if (existingSeat >= 0) {
+      this.clearDisconnectTimer(room.id, pid);
       room.seats[existingSeat].connected = true;
       if (player.name) room.seats[existingSeat].name = sanitizeName(player.name, room.seats[existingSeat].name);
       if (player.avatarUrl !== undefined) room.seats[existingSeat].avatarUrl = player.avatarUrl || null;
@@ -291,11 +316,33 @@ class RoomManager {
   setPlayerConnected(roomId, playerId, connected) {
     const room = this.rooms.get(String(roomId || '').toUpperCase());
     if (!room) return null;
-    const seat = room.seats.find(s => s && !s.isBot && s.id === String(playerId));
+    const pid = String(playerId);
+    const seat = room.seats.find(s => s && !s.isBot && s.id === pid);
     if (!seat) return null;
+
+    this.clearDisconnectTimer(room.id, pid);
     seat.connected = Boolean(connected);
     room.updatedAt = Date.now();
     this.emitRoom(room, connected ? 'reconnect' : 'disconnect');
+
+    if (!connected) {
+      const graceMs = room.status === 'playing'
+        ? this.timers.playingDisconnectMs
+        : this.timers.waitingDisconnectMs;
+      if (graceMs > 0) {
+        const key = `${room.id}:${pid}`;
+        const timer = setTimeout(() => {
+          this.disconnectTimers.delete(key);
+          const currentRoom = this.rooms.get(room.id);
+          if (!currentRoom) return;
+          const currentSeat = currentRoom.seats.find(s => s && !s.isBot && s.id === pid);
+          if (!currentSeat || currentSeat.connected) return;
+          this.leaveRoom(currentRoom.id, pid);
+        }, graceMs);
+        if (typeof timer.unref === 'function') timer.unref();
+        this.disconnectTimers.set(key, timer);
+      }
+    }
     return room;
   }
 
@@ -303,6 +350,7 @@ class RoomManager {
     const room = this.rooms.get(String(roomId || '').toUpperCase());
     if (!room) return { deleted: true };
     const pid = String(playerId);
+    this.clearDisconnectTimer(room.id, pid);
     const idx = room.seats.findIndex(s => s && !s.isBot && s.id === pid);
     if (idx < 0) return { deleted: false, room: this.getRoomSummary(room) };
 
@@ -311,6 +359,7 @@ class RoomManager {
       const remainingHumans = room.seats.filter(s => s && !s.isBot);
       if (!remainingHumans.length) {
         this.clearTimer(room);
+        this.clearRoomDisconnectTimers(room.id);
         this.rooms.delete(room.id);
         this.emitLobby();
         return { deleted: true };
@@ -345,6 +394,7 @@ class RoomManager {
     const remainingHumans = room.seats.filter(s => s && !s.isBot);
     if (!remainingHumans.length) {
       this.clearTimer(room);
+      this.clearRoomDisconnectTimers(room.id);
       this.rooms.delete(room.id);
       this.emitLobby();
       return { deleted: true };
@@ -548,6 +598,7 @@ class RoomManager {
     for (const [id, room] of this.rooms) {
       if (room.updatedAt < cutoff) {
         this.clearTimer(room);
+        this.clearRoomDisconnectTimers(id);
         this.rooms.delete(id);
         removed++;
       }
@@ -560,6 +611,10 @@ class RoomManager {
     for (const room of this.rooms.values()) {
       this.clearTimer(room);
     }
+    for (const timer of this.disconnectTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.disconnectTimers.clear();
     this.rooms.clear();
   }
 }
