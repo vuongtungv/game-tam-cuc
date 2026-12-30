@@ -75,9 +75,9 @@ function syncPlayerIdentity(authState) {
   seatAvatarIndices=[myAv,...others];
   if(online) {
     const id=online.state.identity;
-    const wsIsGuest=id?.isGuest;
-    const switchedIdentity=Boolean((u && wsIsGuest) || (!u && id && !wsIsGuest));
-    const avatarChanged=Boolean(u && id && !wsIsGuest && (id.avatarUrl!==u.avatarUrl || id.avatarIndex!==u.avatarIndex || id.name!==u.displayName));
+    const expectedId=u?('u:'+u.id):null;
+    const switchedIdentity=Boolean(u ? (id?.id!==expectedId) : (id && !id.isGuest));
+    const avatarChanged=Boolean(u && id && id.id===expectedId && (id.avatarUrl!==u.avatarUrl || id.avatarIndex!==u.avatarIndex || id.name!==u.displayName));
     if(switchedIdentity) {
       if(onlineRoom) {
         goHomeAfterLeave=true;
@@ -90,8 +90,8 @@ function syncPlayerIdentity(authState) {
         setTimeout(()=>online.reconnect(), 60);
         return;
       }
-      if(online.state.connected) online.reconnect();
-    } else if(avatarChanged && !onlineRoom && online.state.connected) {
+      online.reconnect();
+    } else if(avatarChanged && !onlineRoom) {
       online.reconnect();
     }
   }
@@ -104,6 +104,14 @@ function syncPlayerIdentity(authState) {
   }
 }
 
+async function recordPveForfeitIfActive() {
+  if(currentMode!=='pve' || !g || g.phase==='end' || !account.state.user) return;
+  const target=tieTargets[g.n]||2;
+  const scores=[-target, target, ...Array(Math.max(0,g.n-2)).fill(0)];
+  const won=[0, target, ...Array(Math.max(0,g.n-2)).fill(0)];
+  await account.recordPveMatch({ n:g.n, round:g.round, scores, won, winner:1, finish:null });
+}
+
 const account=setupAccount({
   escapeHtml,
   icon,
@@ -111,6 +119,13 @@ const account=setupAccount({
   closeModal:()=>modal.close(),
   avatarPositions,
   onAuthChange:syncPlayerIdentity,
+  isInActiveMatch:()=>Boolean((g && g.phase!=='end') || (onlineRoom && onlineRoom.status==='playing')),
+  onBeforeLogout:async()=>{
+    await recordPveForfeitIfActive();
+    if(currentMode==='pve' && g && g.phase!=='end') {
+      showLobby(g.n, 'pvp');
+    }
+  },
 });
 const online=setupOnlineClient({
   onStatus:()=>{
@@ -176,7 +191,7 @@ function setLeaveButton(visible, label='Thoát game') {
 $('#leaveRoomBtn').onclick=()=>{
   if(onlineRoom) {
     if(onlineRoom.status==='playing') {
-      popup('<h2>Thoát ván đang chơi?</h2><p>Nếu bạn thoát giữa ván, máy sẽ thay bạn đánh nốt ván này và bạn sẽ quay về Danh sách bàn.</p><div class="buttons"><button id="cancelLeave">Ở lại</button><button class="primary" id="confirmLeave">Thoát game</button></div>');
+      popup('<h2>Thoát ván đang chơi?</h2><p>Nếu bạn thoát giữa ván, bài của bạn sẽ <strong>úp bỏ</strong> (không có máy đánh thay) và ván này tính <strong>thua trắng (0 cây ăn)</strong>.</p><div class="buttons"><button id="cancelLeave">Ở lại</button><button class="primary" id="confirmLeave">Thoát game</button></div>');
       $('#cancelLeave').onclick=()=>modal.close();
       $('#confirmLeave').onclick=()=>{modal.close(); goHomeAfterLeave=false; online.leaveRoom()};
     } else {
@@ -187,9 +202,9 @@ $('#leaveRoomBtn').onclick=()=>{
   }
   if(g) {
     if(g.phase!=='end') {
-      popup('<h2>Thoát game?</h2><p>Ván đấu hiện tại sẽ kết thúc và bạn sẽ quay về màn Danh sách bàn.</p><div class="buttons"><button id="cancelLeave">Ở lại</button><button class="primary" id="confirmLeave">Thoát game</button></div>');
+      popup('<h2>Thoát game?</h2><p>Ván đấu hiện tại sẽ kết thúc, tính <strong>thua trắng (0 cây ăn)</strong> và quay về màn Danh sách bàn.</p><div class="buttons"><button id="cancelLeave">Ở lại</button><button class="primary" id="confirmLeave">Thoát game</button></div>');
       $('#cancelLeave').onclick=()=>modal.close();
-      $('#confirmLeave').onclick=()=>{modal.close(); showRoomsPage()};
+      $('#confirmLeave').onclick=()=>{modal.close(); recordPveForfeitIfActive(); showRoomsPage()};
     } else {
       showRoomsPage();
     }
@@ -212,14 +227,14 @@ function setRoute(path, replace=false) {
 
 function goHome() {
   if(g && g.phase!=='end') {
-    popup('<h2>Về sảnh chính?</h2><p>Ván đấu với máy hiện tại sẽ kết thúc và quay về màn hình chọn bàn.</p><div class="buttons"><button id="cancelHome">Ở lại</button><button class="primary" id="confirmHome">Về sảnh chính</button></div>');
+    popup('<h2>Về sảnh chính?</h2><p>Ván đấu hiện tại sẽ kết thúc và tính <strong>thua trắng (0 cây ăn)</strong>.</p><div class="buttons"><button id="cancelHome">Ở lại</button><button class="primary" id="confirmHome">Về sảnh chính</button></div>');
     $('#cancelHome').onclick=()=>modal.close();
-    $('#confirmHome').onclick=()=>{modal.close(); showLobby(g.n, 'pvp')};
+    $('#confirmHome').onclick=()=>{modal.close(); recordPveForfeitIfActive(); showLobby(g.n, 'pvp')};
     return;
   }
   if(onlineRoom) {
     if(onlineRoom.status==='playing') {
-      popup('<h2>Về sảnh chính?</h2><p>Nếu bạn rời giữa ván online, máy sẽ thay bạn đánh nốt ván này.</p><div class="buttons"><button id="cancelHome">Ở lại</button><button class="primary" id="confirmHome">Rời phòng & Về sảnh</button></div>');
+      popup('<h2>Về sảnh chính?</h2><p>Nếu bạn rời giữa ván online, bài của bạn sẽ <strong>úp bỏ</strong> và tính <strong>thua trắng (0 cây ăn)</strong>.</p><div class="buttons"><button id="cancelHome">Ở lại</button><button class="primary" id="confirmHome">Thoát & Về sảnh</button></div>');
       $('#cancelHome').onclick=()=>modal.close();
       $('#confirmHome').onclick=()=>{modal.close(); goHomeAfterLeave=true; online.leaveRoom()};
       return;
@@ -461,7 +476,7 @@ function renderOnlineLobbyBody() {
 
 function roomStatusMeta(r) {
   const myId=online.state.identity?.id;
-  const inThisRoom=Boolean(onlineRoom && onlineRoom.id===r.id) || Boolean(myId && (r.players||[]).some(p=>p && !p.isBot && p.id===myId));
+  const inThisRoom=Boolean(onlineRoom && onlineRoom.id===r.id) || Boolean(myId && (r.players||[]).some(p=>p && !p.isBot && !p.forfeited && p.id===myId));
   const missing=r.missing ?? Math.max(0, r.size - r.occupied);
   const full=Boolean(r.isFull) || missing===0 || r.status==='playing';
   if(r.status==='playing') {
@@ -517,7 +532,7 @@ function renderRoomCardHtml(r) {
   const seatsHtml=Array.from({length:r.size},(_,idx)=>{
     const s=r.players?.[idx];
     if(s) {
-      const badge=s.isBot?'<em class="rc-tag bot">Máy</em>':(!s.connected?'<em class="rc-tag off">Mất mạng</em>':'');
+      const badge=s.forfeited?'<em class="rc-tag off">Đã thoát</em>':s.isBot?'<em class="rc-tag bot">Máy</em>':(!s.connected?'<em class="rc-tag off">Mất mạng</em>':'');
       return `<button type="button" class="rc-seat filled clickable" data-view-room="${escapeHtml(r.id)}" data-view-seat="${idx}" title="Xem thông tin ${escapeHtml(s.name)}">${account.renderPortrait(s.avatarIndex ?? 0, s.avatarUrl, true)}<span>${escapeHtml(s.name)}</span>${badge}</button>`;
     }
     if(meta.canJoin && !meta.inThisRoom) {
@@ -1417,12 +1432,15 @@ function startOnlineClock(clockEl, deadline, suffix='') {
 }
 
 function renderOnlinePerson(room, state, i) {
-  const p=room.players[i]||{name:'Người chơi '+(i+1), avatarIndex:i%4, avatarUrl:null, isBot:false, connected:true};
-  const offBadge=!p.isBot && !p.connected?'<span class="badge offline">Mất mạng</span>':'';
-  return `<div class="person clickable ${i===state.leader?'leader':''}" data-seat-view="${i}" role="button" tabindex="0" title="Xem thông tin ${escapeHtml(p.name)}">
+  const p=room.players[i]||{name:'Người chơi '+(i+1), avatarIndex:i%4, avatarUrl:null, isBot:false, forfeited:false, connected:true};
+  const isForfeited=Boolean(p.forfeited || state.forfeited?.[i]);
+  const statusBadge=isForfeited
+    ? '<span class="badge forfeited">Đã thoát</span>'
+    : (!p.isBot && !p.connected?'<span class="badge offline">Mất mạng</span>':'');
+  return `<div class="person clickable ${i===state.leader?'leader':''} ${isForfeited?'forfeited':''}" data-seat-view="${i}" role="button" tabindex="0" title="Xem thông tin ${escapeHtml(p.name)}">
     ${account.renderPortrait(p.avatarIndex??0, p.avatarUrl, false)}
-    <div><strong>${escapeHtml(p.name)}</strong>${state.leader===i?'<span class="badge">Cái</span>':''}${offBadge}
-    <div class="who">${icon('cards')}${state.won[i]} cây ăn</div></div></div>`;
+    <div><strong>${escapeHtml(p.name)}</strong>${state.leader===i && !isForfeited?'<span class="badge">Cái</span>':''}${statusBadge}
+    <div class="who">${icon('cards')}${isForfeited?0:state.won[i]} cây ăn</div></div></div>`;
 }
 
 function renderOnlineResults(room, state) {
@@ -1523,8 +1541,9 @@ function renderOnlineTable(room, state, event) {
       const move=state.plays[i];
       const pos=onlineSeatPos(i,state.n,mySeat);
       const isWin=i===state.winner;
+      const isForfeited=Boolean(room.players[i]?.forfeited || state.forfeited?.[i]);
       const body=move.hidden
-        ? '<div class="moveCards">'+back.repeat(move.count)+'</div><p>Chui</p>'
+        ? '<div class="moveCards">'+back.repeat(move.count)+'</div><p>'+(isForfeited?'Úp bỏ':'Chui')+'</p>'
         : '<div class="moveCards faceUp">'+(move.cards||[]).map(c=>card(c)).join('')+'</div><p></p>';
       return `<div class="move ${pos} ${isWin?'win':''}" data-seat="${i}">${body}</div>`;
     }).join('');

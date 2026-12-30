@@ -708,7 +708,7 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
       });
     }
 
-    const ws1 = await connectWs(`ws://127.0.0.1:${authPort}/ws`, { Cookie: freshCookie });
+    let ws1 = await connectWs(`ws://127.0.0.1:${authPort}/ws`, { Cookie: freshCookie });
     const w1 = await ws1.nextMsg(m => m.type === 'welcome');
     assert.equal(w1.identity.isGuest, false);
     assert.equal(w1.identity.name, 'Tùng Tam Cúc');
@@ -792,9 +792,25 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
     assert.equal(listAfterPvp.length, 3);
     assert.equal(listAfterPvp[0].mode, 'pvp');
 
-    // Rematch + reconnect + mid-match leave conversion to bot
+    // Rematch + disconnect/re-login reconnect (logged-in player) + guest reconnect + mid-match forfeit
     ws1.send(JSON.stringify({ type: 'room:restart' }));
     await syncBoth(st => st.round === 1 && st.phase !== 'end');
+
+    // Logged-in player loses connection & logs in again on a new session -> automatically rejoins active table!
+    ws1.close();
+    await ws2.nextMsg(m => m.type === 'room:state' && m.event === 'disconnect');
+    const reloginDuringMatch = await request(authPort, '/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'tung_pro', password: 'TamCuc2026' }),
+    });
+    assert.equal(reloginDuringMatch.status, 200);
+    const newSessionCookie = reloginDuringMatch.headers['set-cookie'][0].split(';')[0];
+    const ws1Re = await connectWs(`ws://127.0.0.1:${authPort}/ws`, { Cookie: newSessionCookie });
+    const reState1 = await ws1Re.nextMsg(m => m.type === 'room:state' && m.event === 'reconnected');
+    assert.equal(reState1.room.id, roomId);
+    assert.equal(reState1.state.mySeat, 0);
+    ws1 = ws1Re;
 
     ws2.close();
     await ws1.nextMsg(m => m.type === 'room:state' && m.event === 'disconnect');
@@ -805,14 +821,54 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
     assert.equal(reState.state.mySeat, 1);
 
     ws2Re.send(JSON.stringify({ type: 'room:leave' }));
-    const afterLeave = await ws1.nextMsg(m => m.type === 'room:state' && m.event === 'leave');
-    assert.equal(afterLeave.room.players[1].isBot, true);
+    const afterLeave = await ws1.nextMsg(m => m.type === 'room:state' && m.event === 'forfeit');
+    assert.equal(afterLeave.room.players[1].isBot, false);
+    assert.equal(afterLeave.room.players[1].forfeited, true);
+    assert.equal(afterLeave.state.won[1], 0);
 
+    // If seat 0 plays, forfeited seat 1 automatically puts cards face-down (úp bỏ / hidden: true)
+    let stNow = afterLeave.state;
+    if (stNow.phase === 'declare') {
+      ws1.send(JSON.stringify({ type: 'game:declare', cardIds: [] }));
+      stNow = (await ws1.nextMsg(m => m.type === 'room:state' && m.state && m.state.phase !== 'declare')).state;
+    }
+    if (stNow.phase === 'play' && !stNow.plays[0]) {
+      const pick = TC.hint({ hands: [stNow.myHand, Array(stNow.handCounts[1]).fill(null)], count: stNow.count, round: stNow.round }, 0);
+      const mustHide = TC.combo(pick) < 0 || (stNow.round === 1 && pick.some(c => c.rank > 3));
+      ws1.send(JSON.stringify({ type: 'game:play', cardIds: pick.map(c => c.id), hide: mustHide }));
+      stNow = (await ws1.nextMsg(m => m.type === 'room:state' && m.state && m.state.phase === 'covered')).state;
+    }
+    assert.equal(stNow.phase, 'covered');
+    ws1.send(JSON.stringify({ type: 'game:reveal' }));
+    const revAfterForfeit = (await ws1.nextMsg(m => m.type === 'room:state' && m.state && m.state.phase === 'result')).state;
+    assert.equal(revAfterForfeit.plays[1].hidden, true);
+    assert.equal(revAfterForfeit.won[1], 0);
+
+    // Now seat 0 logs out mid-match -> forfeit loss (0 cây, score -8) is persisted & room deleted!
+    const logoutMidMatch = await request(authPort, '/api/v1/auth/logout', {
+      method: 'POST',
+      headers: { Cookie: newSessionCookie },
+    });
+    assert.equal(logoutMidMatch.status, 200);
+    assert.equal(mockRm.listPublicRooms().some(r => r.id === roomId), false);
     ws1.close();
     ws2Re.close();
 
+    // Re-login & verify the mid-match logout loss was saved with 0 captured cards and negative score
+    const reLogin1 = await request(authPort, '/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'tung_pro', password: 'TamCuc2026' }),
+    });
+    const cookie2 = reLogin1.headers['set-cookie'][0].split(';')[0];
+    await new Promise(r => setTimeout(r, 40));
+    const histAfterForfeit = JSON.parse((await request(authPort, '/api/v1/matches/me', { headers: { Cookie: cookie2 } })).body.toString()).matches;
+    assert.equal(histAfterForfeit[0].capturedCount, 0);
+    assert.equal(histAfterForfeit[0].result, 'loss');
+    assert(histAfterForfeit[0].score < 0);
+
     // Logout while sitting as host in a waiting room -> immediately evicts from room & deletes empty room
-    const wsHostLogout = await connectWs(`ws://127.0.0.1:${authPort}/ws`, { Cookie: freshCookie });
+    const wsHostLogout = await connectWs(`ws://127.0.0.1:${authPort}/ws`, { Cookie: cookie2 });
     await wsHostLogout.nextMsg(m => m.type === 'welcome');
     wsHostLogout.send(JSON.stringify({ type: 'room:create', size: 3 }));
     const createdForLogout = await wsHostLogout.nextMsg(m => m.type === 'room:state' && m.event === 'created');
@@ -820,7 +876,7 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
 
     const logoutWhileWaiting = await request(authPort, '/api/v1/auth/logout', {
       method: 'POST',
-      headers: { Cookie: freshCookie },
+      headers: { Cookie: cookie2 },
     });
     assert.equal(logoutWhileWaiting.status, 200);
     assert.equal(mockRm.listPublicRooms().some(r => r.id === createdForLogout.room.id), false);
@@ -843,7 +899,7 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
     const avMissing = await request(authPort, '/api/v1/users/1/avatar');
     assert.equal(avMissing.status, 404);
 
-    console.log('Chơi online nhiều người (WebSocket PvP, avatar tùy chỉnh, lưu DB tự động, reconnect, đổi máy khi rời) hoạt động đúng.');
+    console.log('Chơi online nhiều người (WebSocket PvP, avatar tùy chỉnh, lưu DB, úp bỏ/thua trắng khi thoát) hoạt động đúng.');
   } finally {
     mockRm.destroyAll();
     await wsServer.close();

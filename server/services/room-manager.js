@@ -7,7 +7,7 @@ const DECLARE_MS = 20_000;
 const AUTO_FLIP_MS = TIMERS.AUTO_FLIP_MS + 600;
 const LAST_RESULT_MS = 2_800;
 const WAITING_DISCONNECT_MS = 10_000;
-const PLAYING_DISCONNECT_MS = 60_000;
+const PLAYING_DISCONNECT_MS = 0; // Keep seat reconnectable throughout an active match (30s turn timeout prevents stalling)
 
 function generateRoomCode() {
   let code = '';
@@ -186,15 +186,20 @@ class RoomManager {
       finishType: g.finish ? g.finish.type : null,
       finishPoints: g.finish ? g.finish.points : 0,
       rounds: g.round,
-      players: room.seats.map((s, seat) => ({
-        userId: s?.userId || null,
-        seat,
-        playerName: s ? s.name : `Người chơi ${seat + 1}`,
-        isBot: Boolean(s?.isBot),
-        capturedCount: g.won[seat],
-        score: g.scores[seat],
-        result: g.scores[seat] > 0 ? 'win' : g.scores[seat] < 0 ? 'loss' : 'draw',
-      })),
+      players: room.seats.map((s, seat) => {
+        const forfeited = Boolean(s?.forfeited) || Boolean(g.forfeited?.[seat]);
+        const capturedCount = forfeited ? 0 : g.won[seat];
+        const score = g.scores[seat];
+        return {
+          userId: s?.userId || null,
+          seat,
+          playerName: s ? s.name : `Người chơi ${seat + 1}`,
+          isBot: Boolean(s?.isBot),
+          capturedCount,
+          score,
+          result: forfeited ? 'loss' : (score > 0 ? 'win' : score < 0 ? 'loss' : 'draw'),
+        };
+      }),
     };
     Promise.resolve(this.onMatchFinished(room, payload)).catch(err => {
       console.error('[RoomManager] Lỗi lưu kết quả ván online:', err.message);
@@ -268,7 +273,7 @@ class RoomManager {
   findRoomByPlayerId(playerId) {
     const pid = String(playerId || '');
     for (const room of this.rooms.values()) {
-      if (room.seats.some(s => s && !s.isBot && s.id === pid)) {
+      if (room.seats.some(s => s && !s.isBot && !s.forfeited && s.id === pid)) {
         return room;
       }
     }
@@ -280,7 +285,7 @@ class RoomManager {
     if (!player || !player.id) throw Object.assign(Error('Thiếu thông tin người chơi'), { status: 400 });
     const pid = String(player.id);
 
-    const existingSeat = room.seats.findIndex(s => s && !s.isBot && s.id === pid);
+    const existingSeat = room.seats.findIndex(s => s && !s.isBot && !s.forfeited && s.id === pid);
     if (existingSeat >= 0) {
       this.clearDisconnectTimer(room.id, pid);
       room.seats[existingSeat].connected = true;
@@ -317,7 +322,7 @@ class RoomManager {
     const room = this.rooms.get(String(roomId || '').toUpperCase());
     if (!room) return null;
     const pid = String(playerId);
-    const seat = room.seats.find(s => s && !s.isBot && s.id === pid);
+    const seat = room.seats.find(s => s && !s.isBot && !s.forfeited && s.id === pid);
     if (!seat) return null;
 
     this.clearDisconnectTimer(room.id, pid);
@@ -335,7 +340,7 @@ class RoomManager {
           this.disconnectTimers.delete(key);
           const currentRoom = this.rooms.get(room.id);
           if (!currentRoom) return;
-          const currentSeat = currentRoom.seats.find(s => s && !s.isBot && s.id === pid);
+          const currentSeat = currentRoom.seats.find(s => s && !s.isBot && !s.forfeited && s.id === pid);
           if (!currentSeat || currentSeat.connected) return;
           this.leaveRoom(currentRoom.id, pid);
         }, graceMs);
@@ -351,12 +356,16 @@ class RoomManager {
     if (!room) return { deleted: true };
     const pid = String(playerId);
     this.clearDisconnectTimer(room.id, pid);
-    const idx = room.seats.findIndex(s => s && !s.isBot && s.id === pid);
+    const idx = room.seats.findIndex(s => s && !s.isBot && !s.forfeited && s.id === pid);
     if (idx < 0) return { deleted: false, room: this.getRoomSummary(room) };
 
     if (room.status === 'waiting' || room.status === 'finished') {
       room.seats[idx] = null;
-      const remainingHumans = room.seats.filter(s => s && !s.isBot);
+      // Clear any previously forfeited seats when leaving a finished room.
+      if (room.status === 'finished') {
+        room.seats = room.seats.map(s => (s && (s.isBot || s.forfeited) ? null : s));
+      }
+      const remainingHumans = room.seats.filter(s => s && !s.isBot && !s.forfeited);
       if (!remainingHumans.length) {
         this.clearTimer(room);
         this.clearRoomDisconnectTimers(room.id);
@@ -367,11 +376,9 @@ class RoomManager {
       if (room.hostId === pid) {
         room.hostId = remainingHumans[0].id;
       }
-      // If finished room lost a human, go back to waiting so remaining players can fill or invite.
       if (room.status === 'finished') {
         room.status = 'waiting';
         room.game = null;
-        room.seats = room.seats.map(s => (s && s.isBot ? null : s));
       }
       room.updatedAt = Date.now();
       this.emitRoom(room, 'leave');
@@ -379,40 +386,36 @@ class RoomManager {
       return { deleted: false, room: this.getRoomSummary(room) };
     }
 
-    // Mid-match leave: convert seat to a bot so the remaining players can finish cleanly!
-    room.seats[idx] = {
-      id: `bot-${idx}-${Date.now()}`,
-      userId: null,
-      name: `${room.seats[idx].name} (Máy)`,
-      avatarIndex: room.seats[idx].avatarIndex,
-      isBot: true,
-      connected: true,
-    };
-    if (room.game && Array.isArray(room.game.bots)) {
-      room.game.bots[idx] = true;
+    // Mid-match leave / logout: NO bot replacement!
+    // Mark seat as forfeited (thua trắng 0 cây), automatically úp bài (chui) for remaining tricks.
+    room.seats[idx].forfeited = true;
+    room.seats[idx].connected = false;
+    const g = room.game;
+    if (g) {
+      TC.forfeitFor(g, idx);
     }
-    const remainingHumans = room.seats.filter(s => s && !s.isBot);
+
+    const remainingHumans = room.seats.filter(s => s && !s.isBot && !s.forfeited);
     if (!remainingHumans.length) {
       this.clearTimer(room);
       this.clearRoomDisconnectTimers(room.id);
+      if (g) {
+        TC.forceEnd(g);
+        room.status = 'finished';
+        this.persistMatchIfNeeded(room);
+      }
       this.rooms.delete(room.id);
       this.emitLobby();
       return { deleted: true };
     }
+
     if (room.hostId === pid) {
       room.hostId = remainingHumans[0].id;
     }
-    // If the game was waiting on this player right now, let the bot take over immediately.
-    const g = room.game;
-    if (g && g.phase === 'declare' && g.declareOptions[idx]?.length && g.declareDecisions[idx] === null) {
-      TC.declareFor(g, idx, []);
-    } else if (g && g.phase === 'play' && !g.plays[idx] && (g.count > 0 || g.leader === idx)) {
-      const choice = TC.hint(g, idx);
-      TC.playFor(g, idx, choice, Boolean(TC.checkFor(g, idx, choice)));
-    }
     room.updatedAt = Date.now();
     this.schedulePhase(room);
-    this.emitRoom(room, 'leave');
+    this.emitRoom(room, 'forfeit');
+    this.emitLobby();
     return { deleted: false, room: this.getRoomSummary(room) };
   }
 
@@ -458,11 +461,13 @@ class RoomManager {
     if (room.status !== 'finished') {
       throw Object.assign(Error('Chỉ có thể chia ván mới khi ván hiện tại đã kết thúc'), { status: 400 });
     }
+    // Clear forfeited players before starting a fresh rematch.
+    room.seats = room.seats.map(s => (s && s.forfeited ? null : s));
     return this.startMatch(roomId, requesterId, { fillBots: true });
   }
 
   findSeat(room, playerId) {
-    const idx = room.seats.findIndex(s => s && !s.isBot && s.id === String(playerId));
+    const idx = room.seats.findIndex(s => s && !s.isBot && !s.forfeited && s.id === String(playerId));
     if (idx < 0) throw Object.assign(Error('Bạn không ngồi trong phòng này'), { status: 403 });
     return idx;
   }
@@ -528,7 +533,7 @@ class RoomManager {
 
   getPlayerView(roomId, playerId) {
     const room = this.getRoom(roomId);
-    const seat = room.seats.findIndex(s => s && !s.isBot && s.id === String(playerId));
+    const seat = room.seats.findIndex(s => s && !s.isBot && !s.forfeited && s.id === String(playerId));
     const state = room.game ? TC.sanitizeForPlayer(room.game, seat) : null;
     if (state) {
       state.deadline = room.phaseDeadline;
@@ -542,7 +547,7 @@ class RoomManager {
 
   getRoomSummary(room) {
     const occupied = room.seats.filter(Boolean).length;
-    const humanCount = room.seats.filter(s => s && !s.isBot).length;
+    const humanCount = room.seats.filter(s => s && !s.isBot && !s.forfeited).length;
     const botCount = room.seats.filter(s => s && s.isBot).length;
     const missing = Math.max(0, room.size - occupied);
     const isFull = occupied >= room.size || room.status === 'playing';
@@ -574,6 +579,7 @@ class RoomManager {
         avatarIndex: s.avatarIndex,
         avatarUrl: s.avatarUrl || null,
         isBot: s.isBot,
+        forfeited: Boolean(s.forfeited),
         connected: s.connected,
       } : null),
       createdAt: room.createdAt,

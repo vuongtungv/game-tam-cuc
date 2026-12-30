@@ -53,6 +53,18 @@ const TC = (() => {
     return Array.isArray(g.bots) ? Boolean(g.bots[player]) : player !== 0;
   }
 
+  function isForfeited(g, player) {
+    return Array.isArray(g.forfeited) && Boolean(g.forfeited[player]);
+  }
+
+  function nextActiveLeader(g, start) {
+    for (let k = 0; k < g.n; k++) {
+      const idx = (start + k) % g.n;
+      if (!isForfeited(g, idx)) return idx;
+    }
+    return start;
+  }
+
   function pawnSets(hand) {
     return [true, false]
       .map(red => hand.filter(c => c.rank === 0 && c.red === red))
@@ -109,6 +121,7 @@ const TC = (() => {
     const g = {
       n,
       bots,
+      forfeited: Array(n).fill(false),
       hands,
       captured: hands.map(() => []),
       won: Array(n).fill(0),
@@ -185,6 +198,7 @@ const TC = (() => {
     g.plays[g.leader] = { cards: opening.cards.slice(), hidden: false };
     g.phase = 'play';
     prepareBots(g);
+    prepareForfeited(g);
     if (allPlaced(g)) commitTrick(g);
   }
 
@@ -205,7 +219,7 @@ const TC = (() => {
 
     const pendingHumans = [];
     for (let i = 0; i < g.n; i++) {
-      if (isBot(g, i)) continue;
+      if (isBot(g, i) || isForfeited(g, i)) continue;
       const seatOpts = getDeclareOptions(g, i);
       if (seatOpts.length > 0 && g.declareDecisions[i] === null) pendingHumans.push(i);
     }
@@ -288,10 +302,14 @@ const TC = (() => {
     g.count = 0;
     g.plays = Array(g.n).fill(null);
     g.winner = -1;
+    if (isForfeited(g, g.leader)) {
+      g.leader = nextActiveLeader(g, (g.leader + 1) % g.n);
+    }
     if (isBot(g, g.leader)) {
       prepareBots(g);
-      if (allPlaced(g)) commitTrick(g);
     }
+    prepareForfeited(g);
+    if (allPlaced(g)) commitTrick(g);
   }
 
   function allPlaced(g) {
@@ -303,11 +321,25 @@ const TC = (() => {
   function prepareBots(g) {
     for (let k = 0; k < g.n; k++) {
       const i = (g.leader + k) % g.n;
-      if (!isBot(g, i) || !g.hands[i].length || g.plays[i]) continue;
+      if (!isBot(g, i) || isForfeited(g, i) || !g.hands[i].length || g.plays[i]) continue;
       if (!g.count && i !== g.leader) continue;
       const cards = choose(g, i);
       if (i === g.leader) g.count = cards.length;
       g.plays[i] = { cards, hidden: !allowed(g, cards) };
+    }
+  }
+
+  // Forfeited players never get replaced by a bot; their cards are always placed face-down (úp bài / chui).
+  function prepareForfeited(g) {
+    if (g.phase !== 'play') return;
+    for (let k = 0; k < g.n; k++) {
+      const i = (g.leader + k) % g.n;
+      if (!isForfeited(g, i) || !g.hands[i].length || g.plays[i]) continue;
+      if (!g.count && i !== g.leader) continue;
+      const take = g.count || 1;
+      const cards = g.hands[i].slice(0, Math.min(take, g.hands[i].length));
+      if (i === g.leader && !g.count) g.count = cards.length;
+      g.plays[i] = { cards, hidden: true };
     }
   }
 
@@ -327,7 +359,67 @@ const TC = (() => {
     if (!g.count) g.count = resolved.length;
     g.plays[player] = { cards: resolved.slice(), hidden: Boolean(hide) };
     prepareBots(g);
+    prepareForfeited(g);
     if (allPlaced(g)) commitTrick(g);
+  }
+
+  function forfeitFor(g, player) {
+    if (player < 0 || player >= g.n) throw Error('Vị trí người chơi không hợp lệ');
+    if (!Array.isArray(g.forfeited)) g.forfeited = Array(g.n).fill(false);
+    g.forfeited[player] = true;
+    // Thua trắng: số cây coi như không ăn được cây nào.
+    g.captured[player] = [];
+    g.won[player] = 0;
+
+    if (g.phase === 'end') {
+      end(g);
+      return;
+    }
+
+    if (g.phase === 'declare') {
+      if (!Array.isArray(g.declareDecisions)) g.declareDecisions = Array(g.n).fill(null);
+      g.declareDecisions[player] = [];
+      const pendingHumans = [];
+      for (let i = 0; i < g.n; i++) {
+        if (isBot(g, i) || isForfeited(g, i)) continue;
+        const seatOpts = getDeclareOptions(g, i);
+        if (seatOpts.length > 0 && g.declareDecisions[i] === null) pendingHumans.push(i);
+      }
+      if (!pendingHumans.length) resolveDeclarations(g);
+      return;
+    }
+
+    if (g.phase === 'play') {
+      if (g.plays[player]) {
+        g.plays[player].hidden = true;
+      } else if (!g.count && g.leader === player) {
+        const nextLead = nextActiveLeader(g, (player + 1) % g.n);
+        if (nextLead !== player) {
+          g.leader = nextLead;
+          if (isBot(g, g.leader)) prepareBots(g);
+        }
+      }
+      prepareForfeited(g);
+      prepareBots(g);
+      if (allPlaced(g)) commitTrick(g);
+      return;
+    }
+
+    if (g.phase === 'covered') {
+      if (g.plays[player]) g.plays[player].hidden = true;
+      return;
+    }
+
+    if (g.phase === 'result') {
+      if (g.plays[player]) g.plays[player].hidden = true;
+      if (g.winner === player) {
+        g.winner = -1;
+        g.finish = null;
+      }
+      if (g.leader === player) {
+        g.leader = nextActiveLeader(g, (player + 1) % g.n);
+      }
+    }
   }
 
   function play(g, cards, hide = false) {
@@ -375,6 +467,14 @@ const TC = (() => {
 
   function end(g) {
     g.phase = 'end';
+    if (Array.isArray(g.forfeited)) {
+      for (let i = 0; i < g.n; i++) {
+        if (g.forfeited[i]) {
+          g.captured[i] = [];
+          g.won[i] = 0;
+        }
+      }
+    }
     if (!g.finish) {
       const target = { 2: 8, 3: 3, 4: 2 }[g.n];
       g.scores = g.won.map(x => x - target);
@@ -394,9 +494,16 @@ const TC = (() => {
   function next(g) {
     if (g.phase !== 'result') throw Error('Lượt chưa xong');
     if (isLast(g)) return end(g);
-    if (g.winner >= 0) g.leader = g.winner;
+    if (g.winner >= 0 && !isForfeited(g, g.winner)) g.leader = g.winner;
+    else if (isForfeited(g, g.leader)) g.leader = nextActiveLeader(g, (g.leader + 1) % g.n);
     g.round++;
     begin(g);
+  }
+
+  function forceEnd(g) {
+    if (g.phase === 'end') return;
+    g.finish = null;
+    end(g);
   }
 
   // Produce a cheat-proof snapshot for a specific seat (or -1 for spectators).
@@ -434,6 +541,7 @@ const TC = (() => {
     return {
       n: g.n,
       bots: Array.isArray(g.bots) ? g.bots.slice() : Array.from({ length: g.n }, (_, i) => i !== 0),
+      forfeited: Array.isArray(g.forfeited) ? g.forfeited.slice() : Array(g.n).fill(false),
       mySeat: validSeat ? playerIndex : -1,
       myHand: validSeat ? g.hands[playerIndex].slice() : [],
       handCounts: g.hands.map(h => h.length),
@@ -465,6 +573,8 @@ const TC = (() => {
     limit,
     play,
     playFor,
+    forfeitFor,
+    forceEnd,
     reveal,
     isLast,
     next,

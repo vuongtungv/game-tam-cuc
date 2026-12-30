@@ -1,6 +1,6 @@
 'use strict';
 // Account, Profile, Match History & Leaderboard controller (PostgreSQL API v1).
-function setupAccount({ escapeHtml, icon, popup, closeModal, avatarPositions, onAuthChange }) {
+function setupAccount({ escapeHtml, icon, popup, closeModal, avatarPositions, onAuthChange, onBeforeLogout, isInActiveMatch }) {
   const state = {
     user: null,
     stats: null,
@@ -534,10 +534,30 @@ function setupAccount({ escapeHtml, icon, popup, closeModal, avatarPositions, on
 
       const logoutBtn = document.querySelector('#logoutBtn');
       if (logoutBtn) {
-        logoutBtn.onclick = async () => {
-          await api('/auth/logout', { method: 'POST' }).catch(() => {});
-          setSession(null, null, state.dbReady);
-          closeModal();
+        logoutBtn.onclick = () => {
+          const inMatch = typeof isInActiveMatch === 'function' && isInActiveMatch();
+          const uname = state.user ? '@' + escapeHtml(state.user.username) : '';
+          popup(`
+            <h2>${inMatch ? 'Đăng xuất giữa ván?' : 'Đăng xuất tài khoản?'}</h2>
+            <p>${inMatch
+              ? 'Bạn đang ngồi trong ván bài. Nếu đăng xuất lúc này, bài của bạn sẽ <strong>úp bỏ</strong> và ván này tính <strong>thua trắng (0 cây ăn)</strong>.'
+              : 'Bạn có chắc muốn đăng xuất khỏi tài khoản <strong>' + uname + '</strong> không?'}</p>
+            <div class="buttons">
+              <button type="button" id="cancelLogout">Quay lại</button>
+              <button type="button" id="confirmLogout" class="primary">Đăng xuất</button>
+            </div>
+          `);
+          document.querySelector('#cancelLogout').onclick = () => openProfileModal(tab);
+          document.querySelector('#confirmLogout').onclick = async () => {
+            const btn = document.querySelector('#confirmLogout');
+            if (btn) btn.disabled = true;
+            if (typeof onBeforeLogout === 'function') {
+              await Promise.resolve(onBeforeLogout()).catch(() => {});
+            }
+            await api('/auth/logout', { method: 'POST' }).catch(() => {});
+            setSession(null, null, state.dbReady);
+            closeModal();
+          };
         };
       }
 

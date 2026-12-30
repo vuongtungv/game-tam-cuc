@@ -54,7 +54,7 @@ function attachWebSocketServer({ server, roomManager, data }) {
 
   function pushRoomState(room, event = 'update') {
     for (const seat of room.seats) {
-      if (!seat || seat.isBot) continue;
+      if (!seat || seat.isBot || seat.forfeited) continue;
       const sockets = socketsByPlayer.get(seat.id);
       if (!sockets || !sockets.size) continue;
       const view = roomManager.getPlayerView(room.id, seat.id);
@@ -149,6 +149,10 @@ function attachWebSocketServer({ server, roomManager, data }) {
     const { identity } = meta;
     try {
       switch (msg.type) {
+        case 'ping': {
+          sendJson(ws, { type: 'pong', now: Date.now() });
+          break;
+        }
         case 'rooms:list': {
           sendJson(ws, { type: 'rooms:update', rooms: roomManager.listPublicRooms() });
           break;

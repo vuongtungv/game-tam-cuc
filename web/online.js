@@ -135,6 +135,7 @@ function setupOnlineClient({ onStatus, onRooms, onRoomState, onRoomLeft, onError
 
   function reconnect() {
     clearTimeout(reconnectTimer);
+    shouldStayConnected = true;
     if (ws) {
       const old = ws;
       ws = null;
@@ -142,8 +143,24 @@ function setupOnlineClient({ onStatus, onRooms, onRoomState, onRoomLeft, onError
       try { old.close(); } catch {}
     }
     state.connected = false;
-    if (shouldStayConnected) connect();
+    backoffMs = 800;
+    connect();
   }
+
+  function ensureAlive() {
+    if (!shouldStayConnected) return;
+    if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+      backoffMs = 800;
+      connect();
+    } else if (ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify({ type: 'ping' })); } catch { reconnect(); }
+    }
+  }
+
+  window.addEventListener('online', ensureAlive);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') ensureAlive();
+  });
 
   return {
     state,

@@ -543,6 +543,9 @@ button.rc-seat.filled.clickable:enabled:hover{background:#11463ad9;border-color:
 #leaveRoomBtn{border-color:#e2826c85;color:#ffd3c7}
 #leaveRoomBtn:enabled:hover{background:#7d2c20a8}
 .badge.offline{background:#8b3a2b;color:#ffe6de}
+.badge.forfeited{background:#66261d;color:#ffd2c7}
+.person.forfeited{opacity:.65}
+.person.forfeited .portrait{filter:grayscale(.75)}
 .mode-tabs{display:flex;gap:8px;max-width:380px;margin:14px auto 20px;padding:4px;border-radius:11px;background:#062520cc;border:1px solid #d1b2654a}
 .mode-tabs button{flex:1;min-width:0;min-height:38px;padding:0 12px;border:0;border-radius:8px;background:transparent;font-size:14px;color:#cde0d1}
 .mode-tabs button.active{background:#f4c466;color:#35200d;font-weight:700}
