@@ -11,9 +11,11 @@ function createErrorHandler(isProd) {
     if (status >= 500) {
       console.error(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`, err);
     }
-    res.status(status).json({
+    const payload = {
       error: status >= 500 && isProd ? 'Lỗi máy chủ nội bộ.' : (err.message || 'Yêu cầu không hợp lệ.'),
-    });
+    };
+    if (err.field && status < 500) payload.field = err.field;
+    res.status(status).json(payload);
   };
 }
 

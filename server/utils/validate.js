@@ -1,7 +1,22 @@
 'use strict';
 const { TABLE_SIZES, BOT_NAMES } = require('../../shared');
 
-const USERNAME_RE = /^[a-zA-Z0-9_]{3,24}$/;
+const USERNAME_RE = /^[a-zA-Z](?:[a-zA-Z0-9]|_(?=[a-zA-Z0-9]))*$/;
+const INVISIBLE_OR_CTRL_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+const LETTER_OR_DIGIT_RE = /[\p{L}\p{N}]/gu;
+
+const RESERVED_USERNAMES = new Set([
+  'admin', 'administrator', 'root', 'system', 'support', 'moderator', 'mod',
+  'staff', 'official', 'tamcuc', 'tam_cuc', 'guest', 'bot', 'null', 'undefined',
+  'anonymous', 'api', 'login', 'register', 'logout', 'profile', 'rooms',
+]);
+
+const WEAK_PASSWORDS = new Set([
+  '123456', '1234567', '12345678', '123456789', '1234567890',
+  'password', 'password1', 'password123', 'qwerty', 'qwerty123',
+  'abc123', 'abcd1234', '111111', '000000', 'admin123', 'tamcuc123',
+]);
+
 const ALLOWED_FINISH_TYPES = new Set([
   'Kết đôi',
   'Kết ba',
@@ -11,27 +26,81 @@ const ALLOWED_FINISH_TYPES = new Set([
   'Tốt đỏ đè Tốt đen',
 ]);
 
-function badRequest(message) {
-  return Object.assign(Error(message), { status: 400 });
+function badRequest(message, field = null) {
+  return Object.assign(Error(message), { status: 400, field });
+}
+
+function cleanDisplayName(raw) {
+  return String(raw ?? '')
+    .replace(INVISIBLE_OR_CTRL_RE, '')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function validateDisplayNameValue(raw) {
+  const displayName = cleanDisplayName(raw);
+  if (!displayName) {
+    throw badRequest('Vui lòng nhập tên hiển thị trên bàn.', 'displayName');
+  }
+  if (displayName.length < 2 || displayName.length > 24) {
+    throw badRequest('Tên hiển thị phải dài từ 2 đến 24 ký tự.', 'displayName');
+  }
+  const visibleChars = displayName.match(LETTER_OR_DIGIT_RE) || [];
+  if (visibleChars.length < 2) {
+    throw badRequest('Tên hiển thị phải chứa ít nhất 2 ký tự chữ hoặc số.', 'displayName');
+  }
+  return displayName;
+}
+
+function validateUsernameValue(raw) {
+  const username = String(raw ?? '').trim();
+  if (username.length < 3 || username.length > 24) {
+    throw badRequest('Tên đăng nhập phải dài từ 3 đến 24 ký tự.', 'username');
+  }
+  if (!USERNAME_RE.test(username)) {
+    throw badRequest('Tên đăng nhập phải bắt đầu bằng chữ cái không dấu, chỉ gồm chữ, số và dấu gạch dưới (_), không có __ liên tiếp.', 'username');
+  }
+  if (RESERVED_USERNAMES.has(username.toLowerCase())) {
+    throw badRequest('Tên đăng nhập này thuộc hệ thống, vui lòng chọn tên khác.', 'username');
+  }
+  return username;
+}
+
+function validatePasswordValue(raw, username = '') {
+  const password = String(raw ?? '');
+  if (!password) {
+    throw badRequest('Vui lòng nhập mật khẩu.', 'password');
+  }
+  if (password.length < 6 || password.length > 72) {
+    throw badRequest('Mật khẩu phải dài từ 6 đến 72 ký tự.', 'password');
+  }
+  if (password.trim() !== password || !/\S/.test(password)) {
+    throw badRequest('Mật khẩu không được chứa khoảng trắng ở đầu hoặc cuối.', 'password');
+  }
+  if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+    throw badRequest('Mật khẩu phải gồm cả chữ cái và chữ số (ví dụ: TamCuc2026).', 'password');
+  }
+  if (username && password.toLowerCase() === username.toLowerCase()) {
+    throw badRequest('Mật khẩu không được giống với tên đăng nhập.', 'password');
+  }
+  if (WEAK_PASSWORDS.has(password.toLowerCase())) {
+    throw badRequest('Mật khẩu này quá phổ biến, vui lòng chọn mật khẩu an toàn hơn.', 'password');
+  }
+  return password;
 }
 
 function validateRegister(body) {
-  const username = String(body?.username || '').trim();
-  const displayName = String(body?.displayName || username).trim().replace(/\s+/g, ' ');
-  const password = String(body?.password || '');
-  const avatarIndex = body?.avatarIndex === undefined ? 0 : Number(body.avatarIndex);
+  const username = validateUsernameValue(body?.username);
+  const displayName = validateDisplayNameValue(body?.displayName);
+  const password = validatePasswordValue(body?.password, username);
 
-  if (!USERNAME_RE.test(username)) {
-    throw badRequest('Tên đăng nhập dài 3–24 ký tự, chỉ gồm chữ cái không dấu, số và dấu gạch dưới (_).');
+  if (body?.confirmPassword !== undefined && String(body.confirmPassword) !== password) {
+    throw badRequest('Mật khẩu nhập lại không khớp.', 'confirmPassword');
   }
-  if (displayName.length < 2 || displayName.length > 24) {
-    throw badRequest('Tên hiển thị phải dài từ 2 đến 24 ký tự.');
-  }
-  if (password.length < 6 || password.length > 72) {
-    throw badRequest('Mật khẩu phải dài từ 6 đến 72 ký tự.');
-  }
+
+  const avatarIndex = body?.avatarIndex === undefined ? 0 : Number(body.avatarIndex);
   if (!Number.isInteger(avatarIndex) || avatarIndex < 0 || avatarIndex > 3) {
-    throw badRequest('Ảnh đại diện không hợp lệ.');
+    throw badRequest('Ảnh đại diện không hợp lệ.', 'avatarIndex');
   }
   return { username, displayName, password, avatarIndex };
 }
@@ -39,8 +108,11 @@ function validateRegister(body) {
 function validateLogin(body) {
   const username = String(body?.username || '').trim();
   const password = String(body?.password || '');
-  if (!username || !password) {
-    throw badRequest('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
+  if (!username) {
+    throw badRequest('Vui lòng nhập tên đăng nhập.', 'username');
+  }
+  if (!password) {
+    throw badRequest('Vui lòng nhập mật khẩu.', 'password');
   }
   return { username, password };
 }
@@ -48,16 +120,12 @@ function validateLogin(body) {
 function validateProfileUpdate(body) {
   const out = {};
   if (body?.displayName !== undefined) {
-    const displayName = String(body.displayName).trim().replace(/\s+/g, ' ');
-    if (displayName.length < 2 || displayName.length > 24) {
-      throw badRequest('Tên hiển thị phải dài từ 2 đến 24 ký tự.');
-    }
-    out.displayName = displayName;
+    out.displayName = validateDisplayNameValue(body.displayName);
   }
   if (body?.avatarIndex !== undefined) {
     const avatarIndex = Number(body.avatarIndex);
     if (!Number.isInteger(avatarIndex) || avatarIndex < 0 || avatarIndex > 3) {
-      throw badRequest('Ảnh đại diện không hợp lệ.');
+      throw badRequest('Ảnh đại diện không hợp lệ.', 'avatarIndex');
     }
     out.avatarIndex = avatarIndex;
   }
@@ -139,4 +207,7 @@ module.exports = {
   validateLogin,
   validateProfileUpdate,
   validatePveMatch,
+  validateUsernameValue,
+  validateDisplayNameValue,
+  validatePasswordValue,
 };

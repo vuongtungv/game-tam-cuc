@@ -28,6 +28,24 @@ function createApiRouter({ roomManager, data, authMiddleware, authLimiter }) {
   router.use('/auth', createAuthRouter(data, authMiddleware, authLimiter));
   router.use('/', createMatchesRouter(data, authMiddleware));
 
+  // Public player profile (stats + recent matches, never exposes sensitive fields)
+  router.get('/users/:id/profile', authMiddleware.requireDatabase, async (req, res) => {
+    const userId = String(req.params.id || '').trim();
+    if (!/^\d+$/.test(userId)) {
+      return res.status(404).json({ error: 'Không tìm thấy người chơi này.' });
+    }
+    const profile = await data.users.getProfileWithStats(userId);
+    if (!profile) {
+      return res.status(404).json({ error: 'Không tìm thấy người chơi này.' });
+    }
+    const recentMatches = await data.matches.getUserMatches(userId, 10);
+    res.json({
+      user: profile.user,
+      stats: profile.stats,
+      recentMatches,
+    });
+  });
+
   // Public cached custom avatar endpoint (binary image from PostgreSQL)
   router.get('/users/:id/avatar', authMiddleware.requireDatabase, async (req, res) => {
     const userId = String(req.params.id || '').trim();

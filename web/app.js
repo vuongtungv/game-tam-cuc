@@ -222,7 +222,26 @@ $('#homeLogo').onclick=e=>{
 
 window.addEventListener('popstate',()=>{
   if(g || onlineRoom)return;
-  if(location.pathname==='/rooms') showRoomsPage(false);
+  $('main').addEventListener('click', e=>{
+  const personEl=e.target.closest('.person[data-seat-view]');
+  if(!personEl)return;
+  const idx=Number(personEl.dataset.seatView);
+  if(currentMode==='pvp' && onlineRoom) {
+    const p=onlineRoom.players?.[idx];
+    if(p) account.openPlayerModal(p);
+    return;
+  }
+  if(g) {
+    if(idx===0) {
+      if(account.state.user) account.openProfileModal('stats');
+      else account.openPlayerModal({ userId:null, name:names[0], avatarIndex:seatAvatarIndices[0]??0, avatarUrl:null, isBot:false });
+    } else {
+      account.openPlayerModal({ userId:null, name:names[idx], avatarIndex:seatAvatarIndices[idx]??idx, avatarUrl:null, isBot:true });
+    }
+  }
+});
+
+if(location.pathname==='/rooms') showRoomsPage(false);
   else showLobby(lobbySize, 'pvp', false);
 });
 
@@ -482,7 +501,7 @@ function renderRoomCardHtml(r) {
     const s=r.players?.[idx];
     if(s) {
       const badge=s.isBot?'<em class="rc-tag bot">Máy</em>':(!s.connected?'<em class="rc-tag off">Mất mạng</em>':'');
-      return `<div class="rc-seat filled">${account.renderPortrait(s.avatarIndex ?? 0, s.avatarUrl, true)}<span>${escapeHtml(s.name)}</span>${badge}</div>`;
+      return `<button type="button" class="rc-seat filled clickable" data-view-room="${escapeHtml(r.id)}" data-view-seat="${idx}" title="Xem thông tin ${escapeHtml(s.name)}">${account.renderPortrait(s.avatarIndex ?? 0, s.avatarUrl, true)}<span>${escapeHtml(s.name)}</span>${badge}</button>`;
     }
     if(meta.canJoin && !meta.inThisRoom) {
       return `<button type="button" class="rc-seat empty clickable" data-seat-join="${escapeHtml(r.id)}" title="Bấm để vào bàn ${escapeHtml(r.id)}"><i class="rc-empty-dot">+</i><span>Ghế trống</span></button>`;
@@ -608,6 +627,13 @@ function renderRoomsPageGrid() {
   };
   gridWrap.querySelectorAll('[data-join-room]').forEach(btn=>{
     btn.onclick=()=>joinFromRoomsPage(btn.dataset.joinRoom);
+  });
+  gridWrap.querySelectorAll('[data-view-room]').forEach(btn=>{
+    btn.onclick=()=>{
+      const room=allRooms.find(r=>r.id===btn.dataset.viewRoom);
+      const p=room?.players?.[Number(btn.dataset.viewSeat)];
+      if(p) account.openPlayerModal(p);
+    };
   });
   gridWrap.querySelectorAll('[data-seat-join]').forEach(btn=>{
     btn.onclick=()=>{
@@ -784,7 +810,7 @@ function renderWaitingRoom(room) {
       </div>
       <p class="lobby-sub">${missing>0?'Đang chờ thêm '+missing+' người chơi (hoặc chủ phòng có thể thêm máy lấp ghế trống).':'Phòng đã đủ người! Sẵn sàng chia bài.'}</p>
       <div class="waiting-seats">${room.players.map((p,idx)=>p?`
-        <div class="waiting-seat filled">
+        <button type="button" class="waiting-seat filled clickable" data-waiting-seat="${idx}" title="Xem thông tin & ảnh đại diện của ${escapeHtml(p.name)}">
           ${account.renderPortrait(p.avatarIndex ?? 0, p.avatarUrl, false)}
           <strong>${escapeHtml(p.name)}</strong>
           <div class="seat-tags">
@@ -792,7 +818,7 @@ function renderWaitingRoom(room) {
             ${p.id===myId?'<span class="tag me">Bạn</span>':''}
             ${p.isBot?'<span class="tag bot">Máy</span>':`<span class="tag ${p.connected?'on':'off'}">${p.connected?'Online':'Mất kết nối'}</span>`}
           </div>
-        </div>`:`
+        </button>`:`
         <div class="waiting-seat empty">
           <div class="empty-slot">+</div>
           <strong>Ghế ${idx+1}</strong>
@@ -820,6 +846,12 @@ function renderWaitingRoom(room) {
     }
   };
   $('#leaveWaiting').onclick=()=>online.leaveRoom();
+  lobby.querySelectorAll('[data-waiting-seat]').forEach(btn=>{
+    btn.onclick=()=>{
+      const p=room.players?.[Number(btn.dataset.waitingSeat)];
+      if(p) account.openPlayerModal(p);
+    };
+  });
   const startFull=$('#startOnlineBtn');
   if(startFull) startFull.onclick=()=>online.startMatch(false);
   const startBots=$('#startWithBotsBtn');
@@ -951,7 +983,7 @@ function person(i) {
   const displayName=escapeHtml(names[i]);
   const avIdx=seatAvatarIndices[i]??i;
   const avUrl=i===0?account.state.user?.avatarUrl:null;
-  return `<div class="person ${i===g.leader?'leader':''}">
+  return `<div class="person clickable ${i===g.leader?'leader':''}" data-seat-view="${i}" role="button" tabindex="0" title="Xem thông tin ${displayName}">
     ${account.renderPortrait(avIdx, avUrl, false)}
     <div><strong>${displayName}</strong>${g.leader===i?'<span class="badge">Cái</span>':''}
     <div class="who">${icon('cards')}${g.won[i]} cây ăn</div></div></div>`;
@@ -1370,7 +1402,7 @@ function startOnlineClock(clockEl, deadline, suffix='') {
 function renderOnlinePerson(room, state, i) {
   const p=room.players[i]||{name:'Người chơi '+(i+1), avatarIndex:i%4, avatarUrl:null, isBot:false, connected:true};
   const offBadge=!p.isBot && !p.connected?'<span class="badge offline">Mất mạng</span>':'';
-  return `<div class="person ${i===state.leader?'leader':''}">
+  return `<div class="person clickable ${i===state.leader?'leader':''}" data-seat-view="${i}" role="button" tabindex="0" title="Xem thông tin ${escapeHtml(p.name)}">
     ${account.renderPortrait(p.avatarIndex??0, p.avatarUrl, false)}
     <div><strong>${escapeHtml(p.name)}</strong>${state.leader===i?'<span class="badge">Cái</span>':''}${offBadge}
     <div class="who">${icon('cards')}${state.won[i]} cây ăn</div></div></div>`;
@@ -1585,6 +1617,25 @@ function renderOnlineTable(room, state, event) {
     startOnlineClock($('#nextSeconds'), state.deadline, '');
   }
 }
+
+$('main').addEventListener('click', e=>{
+  const personEl=e.target.closest('.person[data-seat-view]');
+  if(!personEl)return;
+  const idx=Number(personEl.dataset.seatView);
+  if(currentMode==='pvp' && onlineRoom) {
+    const p=onlineRoom.players?.[idx];
+    if(p) account.openPlayerModal(p);
+    return;
+  }
+  if(g) {
+    if(idx===0) {
+      if(account.state.user) account.openProfileModal('stats');
+      else account.openPlayerModal({ userId:null, name:names[0], avatarIndex:seatAvatarIndices[0]??0, avatarUrl:null, isBot:false });
+    } else {
+      account.openPlayerModal({ userId:null, name:names[idx], avatarIndex:seatAvatarIndices[idx]??idx, avatarUrl:null, isBot:true });
+    }
+  }
+});
 
 if(location.pathname==='/rooms') showRoomsPage(false);
 else showLobby(null, 'pvp', false);

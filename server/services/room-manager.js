@@ -569,6 +569,7 @@ class RoomManager {
       players: room.seats.map((s, seat) => s ? {
         seat,
         id: s.id,
+        userId: s.userId || null,
         name: s.name,
         avatarIndex: s.avatarIndex,
         avatarUrl: s.avatarUrl || null,

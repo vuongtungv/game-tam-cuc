@@ -394,7 +394,17 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
   assert.equal(await verifyPassword('wrongpass', h1), false);
   assert.equal(await verifyPassword('secret123', 'bad-format'), false);
   assert.deepEqual(parseCookies('a=1; tc_sid=abc%20123'), { a: '1', tc_sid: 'abc 123' });
-  assert.throws(() => validateRegister({ username: 'a', password: '123' }));
+  assert.throws(() => validateRegister({ username: 'a', displayName: 'Ab', password: 'TamCuc2026' }));
+  assert.throws(() => validateRegister({ username: 'admin', displayName: 'Quản trị', password: 'TamCuc2026' }));
+  assert.throws(() => validateRegister({ username: '_tung', displayName: 'Tùng', password: 'TamCuc2026' }));
+  assert.throws(() => validateRegister({ username: 'a__b', displayName: 'Tùng', password: 'TamCuc2026' }));
+  assert.throws(() => validateRegister({ username: 'tung_ok', displayName: '\u200B\u200B\u200B', password: 'TamCuc2026' }));
+  assert.throws(() => validateRegister({ username: 'tung_ok', displayName: 'Anh Tùng', password: 'password123' }));
+  assert.throws(() => validateRegister({ username: 'tung_ok', displayName: 'Anh Tùng', password: 'abcdef' }));
+  assert.throws(() => validateRegister({ username: 'tung_ok', displayName: 'Anh Tùng', password: '      ' }));
+  assert.throws(() => validateRegister({ username: 'tung99', displayName: 'Anh Tùng', password: 'tung99' }));
+  assert.throws(() => validateRegister({ username: 'tung_ok', displayName: 'Anh Tùng', password: 'TamCuc2026', confirmPassword: 'TamCuc2025' }));
+  assert.equal(validateRegister({ username: 'Tung_Pro', displayName: '  Anh   Tùng  ', password: 'TamCuc2026', confirmPassword: 'TamCuc2026' }).displayName, 'Anh Tùng');
   assert.throws(() => validatePveMatch({ tableSize: 4, rounds: 4, scores: [10, 0, 0, 0], won: [8, 0, 0, 0] }, { id: '1', displayName: 'A' }));
 
   // Avatar binary magic-byte validation tests
@@ -562,7 +572,7 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
     const reg = await request(authPort, '/api/v1/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'Tung_Pro', displayName: 'Anh Tùng', password: 'password123', avatarIndex: 2 }),
+      body: JSON.stringify({ username: 'Tung_Pro', displayName: 'Anh Tùng', password: 'TamCuc2026', confirmPassword: 'TamCuc2026', avatarIndex: 2 }),
     });
     assert.equal(reg.status, 201);
     const setCookie = reg.headers['set-cookie']?.[0] || '';
@@ -574,7 +584,7 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
     const dup = await request(authPort, '/api/v1/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'tung_pro', displayName: 'Khác', password: 'password123' }),
+      body: JSON.stringify({ username: 'tung_pro', displayName: 'Khác', password: 'TamCuc2026', confirmPassword: 'TamCuc2026' }),
     });
     assert.equal(dup.status, 409);
 
@@ -635,6 +645,18 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
     assert.equal(board[0].totalScore, 18);
     assert.equal(board[0].bestStreak, 2);
 
+    // Public player profile endpoint (no auth required, never exposes passwordHash)
+    const pubProfile = await request(authPort, '/api/v1/users/1/profile');
+    assert.equal(pubProfile.status, 200);
+    const pubData = JSON.parse(pubProfile.body.toString());
+    assert.equal(pubData.user.displayName, 'Tùng Tam Cúc');
+    assert.equal(pubData.user.passwordHash, undefined);
+    assert.equal(pubData.stats.totalScore, 18);
+    assert.equal(pubData.recentMatches.length, 2);
+
+    const missingProfile = await request(authPort, '/api/v1/users/9999/profile');
+    assert.equal(missingProfile.status, 404);
+
     // Logout revokes session
     const out = await request(authPort, '/api/v1/auth/logout', { method: 'POST', headers: { Cookie: cookieHeader } });
     assert.equal(out.status, 200);
@@ -652,7 +674,7 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
     const okLogin = await request(authPort, '/api/v1/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'tung_pro', password: 'password123' }),
+      body: JSON.stringify({ username: 'tung_pro', password: 'TamCuc2026' }),
     });
     assert.equal(okLogin.status, 200);
     assert.equal(JSON.parse(okLogin.body.toString()).stats.totalScore, 18);
@@ -702,6 +724,7 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
     const createdState = await ws1.nextMsg(m => m.type === 'room:state' && m.event === 'created');
     const roomId = createdState.room.id;
     assert.equal(createdState.room.status, 'waiting');
+    assert.equal(createdState.room.players[0].userId, '1');
 
     ws2.send(JSON.stringify({ type: 'room:join', roomId }));
     const joined2 = await ws2.nextMsg(m => m.type === 'room:state' && m.room.occupied === 2);
