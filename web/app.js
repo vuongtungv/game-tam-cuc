@@ -40,7 +40,7 @@ const gameClient = {
 };
 
 const tableSound=setupTableSound($('#sound'),icon);
-let g=null, currentMode='pve', lobbyTab='pve', lobbySize=null, onlineCreateSize=3;
+let g=null, currentMode='pvp', lobbyTab='pvp', lobbySize=null, onlineCreateSize=3;
 let onlineRoom=null, onlineState=null, onlinePrevKey='', onlinePrevPlaced=0;
 let roomsPageOpen=false, roomsPageFilter='all', roomsPageSize=0, roomsPageQuery='', goHomeAfterLeave=false;
 let selected=[], timer, turnTimer, dealTimer, dealing=false;
@@ -62,7 +62,7 @@ function popup(html,{wide=false}={}){
   modal.classList.toggle('wide',wide);
   modal.innerHTML='<button type="button" aria-label="Đóng" class="close">'+closeIcon+'</button><div class="modal-body">'+html+'</div>';
   modal.querySelector('.close').onclick=()=>modal.close();
-  modal.showModal();
+  if(!modal.open) modal.showModal();
 }
 modal.onclick=e=>{if(e.target===modal)modal.close()};
 $('#rules').onclick=()=>popup($('#guide').innerHTML,{wide:true});
@@ -128,7 +128,7 @@ const online=setupOnlineClient({
     updateRoomsBadge(rooms);
     if(goHomeAfterLeave) {
       goHomeAfterLeave=false;
-      showLobby(lobbySize, 'pve');
+      showLobby(lobbySize, 'pvp');
     } else {
       showRoomsPage();
     }
@@ -143,7 +143,7 @@ $('#accountBtn').onclick=()=>account.state.user?account.openProfileModal('stats'
 $('#leaderboardBtn').onclick=()=>account.openLeaderboardModal();
 $('#roomsMenuBtn').onclick=()=>{
   if(g || onlineRoom)return;
-  if(roomsPageOpen) showLobby(lobbySize, 'pve');
+  if(roomsPageOpen) showLobby(lobbySize, 'pvp');
   else showRoomsPage();
 };
 function setLeaveButton(visible, label='Thoát game') {
@@ -197,7 +197,7 @@ function goHome() {
   if(g && g.phase!=='end') {
     popup('<h2>Về sảnh chính?</h2><p>Ván đấu với máy hiện tại sẽ kết thúc và quay về màn hình chọn bàn.</p><div class="buttons"><button id="cancelHome">Ở lại</button><button class="primary" id="confirmHome">Về sảnh chính</button></div>');
     $('#cancelHome').onclick=()=>modal.close();
-    $('#confirmHome').onclick=()=>{modal.close(); showLobby(g.n, 'pve')};
+    $('#confirmHome').onclick=()=>{modal.close(); showLobby(g.n, 'pvp')};
     return;
   }
   if(onlineRoom) {
@@ -211,7 +211,7 @@ function goHome() {
     online.leaveRoom();
     return;
   }
-  showLobby(lobbySize, 'pve');
+  showLobby(lobbySize, 'pvp');
 }
 
 $('#homeLogo').onclick=e=>{
@@ -223,7 +223,7 @@ $('#homeLogo').onclick=e=>{
 window.addEventListener('popstate',()=>{
   if(g || onlineRoom)return;
   if(location.pathname==='/rooms') showRoomsPage(false);
-  else showLobby(lobbySize, 'pve', false);
+  else showLobby(lobbySize, 'pvp', false);
 });
 
 $('#restart').onclick=()=>{if(g && currentMode==='pve') confirmNew(g.n)};
@@ -299,8 +299,8 @@ function showLobby(preset=null, tab=lobbyTab, pushUrl=true) {
     <div class="lobby-card">
       <div class="round">Bài dân gian Việt Nam</div>
       <div class="mode-tabs" role="tablist" aria-label="Chọn chế độ chơi">
-        <button type="button" role="tab" class="${lobbyTab==='pve'?'active':''}" data-mode-tab="pve">Đấu với máy</button>
         <button type="button" role="tab" class="${lobbyTab==='pvp'?'active':''}" data-mode-tab="pvp">Chơi online (PvP)</button>
+        <button type="button" role="tab" class="${lobbyTab==='pve'?'active':''}" data-mode-tab="pve">Đấu với máy</button>
       </div>
       <div id="lobbyBody"></div>
       <p id="lobbyAuth" class="lobby-auth"></p>
@@ -710,7 +710,7 @@ function showRoomsPage(pushUrl=true) {
       <div id="roomsGridWrap"></div>
     </div>`;
 
-  $('#backToLobby').onclick=()=>showLobby(lobbySize, 'pve');
+  $('#backToLobby').onclick=()=>showLobby(lobbySize, 'pvp');
   $('#rpCreateBtn').onclick=()=>openCreateRoomModal();
   $('#rpJoinCodeForm').onsubmit=e=>{
     e.preventDefault();
@@ -1081,7 +1081,7 @@ function showResults() {
     `<div class="${score>0?'gain':score<0?'loss':'draw'}"><span>${escapeHtml(names[i])}</span><strong>${score>0?'+':''}${score}</strong> điểm</div>`
   ).join('')+'</section><div class="end-buttons"><button id="changeTable">Đổi bàn</button><button class="primary" id="again">Chơi ván mới'+icon('next')+'</button></div><p id="saveStatus" class="save-status"></p>';
   watchFaces();
-  $('#changeTable').onclick=()=>showLobby(g.n);
+  $('#changeTable').onclick=()=>showLobby(g.n, 'pve');
   $('#again').onclick=()=>start(g.n);
   if(currentMode==='pve' && account.state.user) {
     const saveEl=$('#saveStatus');
@@ -1587,6 +1587,6 @@ function renderOnlineTable(room, state, event) {
 }
 
 if(location.pathname==='/rooms') showRoomsPage(false);
-else showLobby(null, 'pve', false);
+else showLobby(null, 'pvp', false);
 account.init();
 online.connect();

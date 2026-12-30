@@ -45,39 +45,39 @@ function setupAccount({ escapeHtml, icon, popup, closeModal, avatarPositions, on
       if (file.size > 15 * 1024 * 1024) {
         return reject(new Error('Ảnh gốc quá lớn (tối đa 15 MB).'));
       }
-      const objectUrl = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(objectUrl);
-        const w = img.naturalWidth, h = img.naturalHeight;
-        if (!w || !h) return reject(new Error('Không thể đọc kích thước ảnh.'));
-        const side = Math.min(w, h);
-        const sx = Math.floor((w - side) / 2);
-        const sy = Math.floor((h - side) / 2);
-        const canvas = document.createElement('canvas');
-        canvas.width = 160;
-        canvas.height = 160;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('Trình duyệt không hỗ trợ xử lý ảnh.'));
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, 160, 160);
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Không thể đọc file ảnh này.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const w = img.naturalWidth, h = img.naturalHeight;
+          if (!w || !h) return reject(new Error('Không thể đọc kích thước ảnh.'));
+          const side = Math.min(w, h);
+          const sx = Math.floor((w - side) / 2);
+          const sy = Math.floor((h - side) / 2);
+          const canvas = document.createElement('canvas');
+          canvas.width = 160;
+          canvas.height = 160;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return reject(new Error('Trình duyệt không hỗ trợ xử lý ảnh.'));
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, 160, 160);
 
-        let dataUrl = canvas.toDataURL('image/webp', 0.82);
-        if (!dataUrl.startsWith('data:image/webp')) {
-          dataUrl = canvas.toDataURL('image/jpeg', 0.84);
-        }
-        if (dataUrl.length > 130_000) {
-          const mime = dataUrl.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
-          dataUrl = canvas.toDataURL(mime, 0.65);
-        }
-        resolve(dataUrl);
+          let dataUrl = canvas.toDataURL('image/webp', 0.82);
+          if (!dataUrl.startsWith('data:image/webp')) {
+            dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+          }
+          if (dataUrl.length > 130_000) {
+            const mime = dataUrl.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
+            dataUrl = canvas.toDataURL(mime, 0.65);
+          }
+          resolve(dataUrl);
+        };
+        img.onerror = () => reject(new Error('Không thể đọc file ảnh này, hãy thử ảnh JPG/PNG khác.'));
+        img.src = String(reader.result || '');
       };
-      img.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-        reject(new Error('Không thể đọc file ảnh này, hãy thử ảnh JPG/PNG khác.'));
-      };
-      img.src = objectUrl;
+      reader.readAsDataURL(file);
     });
   }
 
