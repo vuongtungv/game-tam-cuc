@@ -25,7 +25,7 @@ function createApiRouter({ roomManager, data, authMiddleware, authLimiter }) {
   });
 
   // Auth, Profile, Matches & Leaderboard (PostgreSQL-backed)
-  router.use('/auth', createAuthRouter(data, authMiddleware, authLimiter));
+  router.use('/auth', createAuthRouter(data, authMiddleware, authLimiter, roomManager));
   router.use('/', createMatchesRouter(data, authMiddleware));
 
   // Public player profile (stats + recent matches, never exposes sensitive fields)

@@ -6,7 +6,7 @@ const { setSessionCookie, clearSessionCookie } = require('../utils/cookies');
 const { validateRegister, validateLogin, validateProfileUpdate } = require('../utils/validate');
 const { parseAvatarDataUrl } = require('../utils/avatar');
 
-function createAuthRouter(data, authMiddleware, authLimiter) {
+function createAuthRouter(data, authMiddleware, authLimiter, roomManager = null) {
   const router = express.Router();
   const ttlSec = env.sessionTtlDays * 24 * 60 * 60;
 
@@ -61,8 +61,17 @@ function createAuthRouter(data, authMiddleware, authLimiter) {
   });
 
   router.post('/logout', async (req, res) => {
+    const loggedOutUserId = req.user ? req.user.id : null;
     if (req.sessionTokenHash && data.db.configured) {
       await data.sessions.deleteByTokenHash(req.sessionTokenHash);
+    }
+    if (loggedOutUserId && roomManager) {
+      if (typeof roomManager.onUserLogout === 'function') {
+        roomManager.onUserLogout(loggedOutUserId);
+      } else {
+        const activeRoom = roomManager.findRoomByPlayerId(`u:${loggedOutUserId}`);
+        if (activeRoom) roomManager.leaveRoom(activeRoom.id, `u:${loggedOutUserId}`);
+      }
     }
     clearSessionCookie(res);
     res.json({ ok: true });

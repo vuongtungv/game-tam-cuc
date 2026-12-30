@@ -811,10 +811,32 @@ function request(port, reqPath, { method = 'GET', headers = {}, body = null } = 
     ws1.close();
     ws2Re.close();
 
+    // Logout while sitting as host in a waiting room -> immediately evicts from room & deletes empty room
+    const wsHostLogout = await connectWs(`ws://127.0.0.1:${authPort}/ws`, { Cookie: freshCookie });
+    await wsHostLogout.nextMsg(m => m.type === 'welcome');
+    wsHostLogout.send(JSON.stringify({ type: 'room:create', size: 3 }));
+    const createdForLogout = await wsHostLogout.nextMsg(m => m.type === 'room:state' && m.event === 'created');
+    assert.equal(mockRm.listPublicRooms().some(r => r.id === createdForLogout.room.id), true);
+
+    const logoutWhileWaiting = await request(authPort, '/api/v1/auth/logout', {
+      method: 'POST',
+      headers: { Cookie: freshCookie },
+    });
+    assert.equal(logoutWhileWaiting.status, 200);
+    assert.equal(mockRm.listPublicRooms().some(r => r.id === createdForLogout.room.id), false);
+
+    // Re-login to verify delete avatar test below
+    const reLogin = await request(authPort, '/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'tung_pro', password: 'TamCuc2026' }),
+    });
+    const reCookie = reLogin.headers['set-cookie'][0].split(';')[0];
+
     // Delete custom avatar -> reverts to preset portrait & returns 404 on avatar endpoint
     const delAv = await request(authPort, '/api/v1/auth/avatar', {
       method: 'DELETE',
-      headers: { Cookie: freshCookie },
+      headers: { Cookie: reCookie },
     });
     assert.equal(delAv.status, 200);
     assert.equal(JSON.parse(delAv.body.toString()).user.avatarUrl, null);

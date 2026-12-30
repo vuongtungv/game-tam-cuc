@@ -73,16 +73,33 @@ function syncPlayerIdentity(authState) {
   const myAv=u?u.avatarIndex:0;
   const others=[0,1,2,3].filter(idx=>idx!==myAv);
   seatAvatarIndices=[myAv,...others];
-  if(online && online.state.connected && !onlineRoom) {
+  if(online) {
     const id=online.state.identity;
     const wsIsGuest=id?.isGuest;
-    const avatarChanged=u && id && !wsIsGuest && (id.avatarUrl!==u.avatarUrl || id.avatarIndex!==u.avatarIndex || id.name!==u.displayName);
-    if((u && wsIsGuest) || (!u && id && !wsIsGuest) || avatarChanged) {
+    const switchedIdentity=Boolean((u && wsIsGuest) || (!u && id && !wsIsGuest));
+    const avatarChanged=Boolean(u && id && !wsIsGuest && (id.avatarUrl!==u.avatarUrl || id.avatarIndex!==u.avatarIndex || id.name!==u.displayName));
+    if(switchedIdentity) {
+      if(onlineRoom) {
+        goHomeAfterLeave=true;
+        if(online.state.connected) online.leaveRoom();
+        onlineRoom=null;
+        onlineState=null;
+        onlinePrevKey='';
+        onlinePrevPlaced=0;
+        showLobby(lobbySize, 'pvp');
+        setTimeout(()=>online.reconnect(), 60);
+        return;
+      }
+      if(online.state.connected) online.reconnect();
+    } else if(avatarChanged && !onlineRoom && online.state.connected) {
       online.reconnect();
     }
   }
-  if(!g && !onlineRoom && !lobby.hidden) renderLobbyAuthBanner();
-  else if(g && !dealing && g.phase!=='end') {
+  if(!g && !onlineRoom && !lobby.hidden) {
+    renderLobbyAuthBanner();
+    if(roomsPageOpen) renderRoomsPageGrid();
+    else if(lobbyTab==='pvp') renderOnlineLobbyBody();
+  } else if(g && !dealing && g.phase!=='end') {
     $('#self').innerHTML=person(0);
   }
 }

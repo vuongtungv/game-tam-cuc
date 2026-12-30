@@ -85,6 +85,21 @@ function attachWebSocketServer({ server, roomManager, data }) {
     if (!data?.db?.configured) return;
     await data.matches.recordMatch(payload);
   };
+  roomManager.onUserLogout = userId => {
+    const playerId = `u:${userId}`;
+    const activeRoom = roomManager.findRoomByPlayerId(playerId);
+    if (activeRoom) {
+      roomManager.leaveRoom(activeRoom.id, playerId);
+    }
+    const sockets = socketsByPlayer.get(playerId);
+    if (sockets) {
+      for (const ws of Array.from(sockets)) {
+        const meta = metaBySocket.get(ws);
+        if (meta) meta.roomId = null;
+        try { ws.close(4001, 'Logged out'); } catch {}
+      }
+    }
+  };
 
   async function resolveIdentity(req) {
     const url = new URL(req.url || '/ws', 'http://localhost');
